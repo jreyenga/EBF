@@ -64,12 +64,13 @@ requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
 
 [tool.poetry]
-# Ship only the library. Everything else (examples/, tests/, docs/, data/) stays
-# in the repository; the sdist below carries the pieces needed to reproduce it.
+# Ship only the library. examples/, docs/ and data/ stay in the repository —
+# they need data files and dev dependencies that the package does not carry.
+# The sdist adds tests/ so a downstream packager can verify a build, plus the
+# algorithm derivation and changelog the docstrings refer to.
 packages = [{include = "ebf"}]
 include = [
     {path = "tests", format = "sdist"},
-    {path = "examples", format = "sdist"},
     {path = "ALGORITHM.md", format = "sdist"},
     {path = "CHANGELOG.md", format = "sdist"},
 ]
