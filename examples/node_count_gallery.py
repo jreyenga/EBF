@@ -42,9 +42,9 @@ Two figures are written to ``docs/assets/``:
 ``node_count_error.png``
     Train and test RMSE against node count, one panel per basis.
 
-Both are embedded in the README and are **not checked into the repository** —
-the gallery is a wide 8-column figure and the committed copy was over a
-megabyte.  Run this script once to generate them.
+Both are embedded in the README.  They are checked in, so a normal clone does
+not have to pay the ~1.5 h run; regenerate them only when changing the
+experiment.
 
 Usage
 -----

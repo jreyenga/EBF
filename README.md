@@ -274,11 +274,13 @@ Training (`model.fit(...)`):
 | `seed` | None | Set for reproducible results |
 
 **Start here:** `n_nodes` at roughly 1/3 to 1/2 your point count, everything else default.
+This holds for the default `multiquadric` and other growing bases; if you switch to a
+decaying basis, start lower — see [How many nodes?](#how-many-nodes-it-depends-on-the-basis).
 Then:
 
 | Symptom | Try |
 |---------|-----|
-| Surface is too wiggly / chases noise | Raise `ellipsoid_weight` (start at `0.001`), then `var_weight` |
+| Surface is too wiggly / chases noise | Raise `ellipsoid_weight` (start at `0.001`), then `var_weight`; with a decaying basis, cut `n_nodes` first |
 | Surface is too flat, misses real features | Lower `var_weight`, add nodes |
 | Nodes visibly cluster on top of each other | Raise `var_weight` |
 | A few bad measurements drag the surface | `loss_type='huber'` |
@@ -304,36 +306,58 @@ families fail differently when given surplus capacity:
   neighborhood and is a local feature in its own right. With one node per sample, every
   point can get its own bump — and the model can interpolate the noise exactly.
 
-[`examples/node_count_gallery.py`](examples/node_count_gallery.py) takes both to one node
-per sample on a noisy surface. The difference is stark at that end of the ladder: the
-decaying basis drops its training error far below the noise floor and its held-out error
-degrades by roughly an order of magnitude, while the growing basis at the identical node
-count stays smooth and posts its best held-out score.
+[`examples/node_count_gallery.py`](examples/node_count_gallery.py) sweeps both from 4 nodes
+to one node per sample — 256 samples of a ridged surface with 5% noise (σ = 2.11), trained
+to convergence at 80,000 steps. The rightmost column is 1539 parameters against 256
+observations.
 
 ![Node count gallery](docs/assets/node_count_gallery.png)
 
+The top row barely changes past 32 nodes. The bottom row visibly breaks up from 64 nodes
+onward — those blotches are nodes sitting on individual samples and chasing their noise.
+
 ![Node count error curves](docs/assets/node_count_error.png)
 
-**Two conditions have to hold before you can see this**, and both are easy to miss:
+| basis | family | best test RMSE | at 256 nodes | penalty | train RMSE at 256 |
+|---|---|---|---|---|---|
+| `multiquadric` | growing | **1.55** (64 nodes) | 1.57 | **1.01×** | 2.01 — at the noise floor |
+| `matern52` | decaying | **1.42** (16 nodes) | 10.26 | **7.2×** | 0.41 — a fifth of σ |
 
-1. **The ratio has to be extreme.** The gap only opens as `n_nodes` approaches `n_points`.
-   Below roughly `n_nodes/n_points = 0.2` the held-out curve is flat for *both* families —
-   over-specifying costs little there.
+The growing basis is essentially flat once it has enough nodes: 64 or 256 makes no
+difference worth the compute. The decaying basis has a sharp optimum and degrades hard past
+it, and its training error keeps falling below the noise floor the whole way — the signature
+of a model fitting noise rather than signal.
+
+**Two things this depends on**, both easy to miss:
+
+1. **A decaying basis turns early — well before one node per sample.** `matern52` is already
+   past its optimum at 32 nodes (ratio 0.125) and 3.4× worse by 64. The blowup at the far end
+   is the dramatic version, but the damage starts much sooner than "extreme" would suggest.
 2. **The model has to actually reach capacity.** Gradient descent from a small
-   initialization over a finite step budget is itself a regularizer, and a model that
-   stopped before fitting the signal cannot demonstrate anything about overfitting. Read
-   training RMSE against the noise floor: a model chasing noise sits *below* σ. If it sits
-   above, you are measuring how far Adam got, not what the node count does.
+   initialization over a finite step budget is itself a regularizer, and a model that stopped
+   before fitting the signal cannot demonstrate anything about overfitting — at a short step
+   budget both families look equally well behaved. Read training RMSE against the noise
+   floor: a model chasing noise sits *below* σ. If it sits above, you are measuring how far
+   Adam got, not what the node count does.
 
-The practical guidance, unchanged for the common case: **start at 1/3 to 1/2 your point
-count.** That is comfortably inside the flat region for either family. If you want to push
-node count high — for detail on a dense dataset — prefer a growing basis, and check training
-RMSE against your expected noise level before trusting the result.
+**What to do with this:**
 
-> Measured on one synthetic 2-D surface. The node-count ladder was the only setup here that
-> reached the over-parameterized regime at all; each node costs `1 + n_dims +
-> n_dims(n_dims+1)/2` parameters, so how quickly you get there is dimension-dependent. Treat
-> the direction as the finding, not the exact numbers.
+- With the default `multiquadric` — or any growing basis — the **1/3 to 1/2 rule above holds**,
+  and erring high is cheap. This is the main reason it is the default.
+- With a **decaying basis, the rule does not hold**: at 1/3 of 256 points `matern52` is
+  already ~5× worse than its best. Start lower, around 1/10 of your point count, and tune
+  upward while watching held-out error rather than training error.
+- Either way, **compare training RMSE against your expected noise level.** If it has dropped
+  well below, the surface is fitting measurement noise no matter how good the training number
+  looks. `val_fraction=0.15` catches this automatically.
+
+> Measured on one synthetic 2-D surface, one noise level and two of the twelve basis
+> functions — chosen as clear representatives of each family. Each node costs
+> `1 + n_dims + n_dims(n_dims+1)/2` parameters, so how fast you reach the
+> over-parameterized regime is dimension-dependent, and the node counts above will not
+> transfer directly to your data. Treat the direction as the finding, and the specific
+> crossover point as something to check on your own held-out set. Reproduce or extend with
+> `python examples/node_count_gallery.py --save-only`.
 
 ## Robust Fitting
 
@@ -379,6 +403,11 @@ model = ebf.EBF(n_nodes=16, basis='gaussian')
 **Growing** functions (`multiquadric`, `linear`, `quadratic`, `cubic`, `thin_plate`, `cosh`)
 give every node global reach. **Decaying** functions (`gaussian`, `inv_*`, `matern*`) keep
 node influence local, which limits wild extrapolation outside the data hull.
+
+That locality cuts both ways: it is what tames extrapolation, and also what lets surplus
+nodes chase noise inside the hull. A decaying basis needs its node count chosen with more
+care and is far less forgiving of guessing high — see
+[How many nodes?](#how-many-nodes-it-depends-on-the-basis).
 
 See [`docs/basis_functions.md`](docs/basis_functions.md) for the visual gallery and guidance.
 
@@ -433,8 +462,8 @@ python examples/make_docs_figures.py
 ```
 
 `node_count_gallery.py` is deliberately **not** in that sweep. It needs deep convergence to
-say anything meaningful, so a full run takes on the order of an hour and a half, and its two
-figures are not committed. Generate them once with:
+say anything meaningful, so a full run takes on the order of an hour and a half. Its figures
+are committed; regenerate them only if you change the experiment:
 
 ```bash
 python examples/node_count_gallery.py --save-only --cache runs/node_count.npz

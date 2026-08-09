@@ -19,12 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`multiquadric`, `cubic`, …) nodes represent local features by cancelling against one
   another, so simply zeroing a node's amplitude vastly overstates its importance.
 - **`examples/node_count_gallery.py`** — how overfitting from surplus nodes depends on the
-  basis family, swept to one node per sample. Growing bases build local features by
-  cancellation between nodes and stay smooth; decaying bases give each node a private
-  neighborhood and interpolate the noise. Backs the new
-  [How many nodes?](README.md#how-many-nodes-it-depends-on-the-basis) section. The two
-  figures are not committed — the run is slow and the gallery is large; generate them
-  locally.
+  basis family, swept from 4 nodes to one node per sample. Growing bases build local
+  features by cancellation between nodes and stay flat past their optimum (`multiquadric`:
+  1.01× penalty at one node per sample); decaying bases give each node a private
+  neighborhood and interpolate the noise (`matern52`: 7.2×, with training RMSE at a fifth
+  of the noise floor). Backs the new
+  [How many nodes?](README.md#how-many-nodes-it-depends-on-the-basis) section, which
+  qualifies the existing 1/3-to-1/2 node-count guidance for decaying bases.
 
 - **Sigma-relative threshold specs.** `huber_delta` and `tukey_c` now accept a
   `'<k>sigma'` string (e.g. `'1.0sigma'`, `'3 * sigma'`) in addition to `'auto'` and a
