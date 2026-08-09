@@ -10,6 +10,7 @@
         - predict
         - get_nodes
         - get_ellipsoids
+        - get_node_importance
         - save
         - load
 

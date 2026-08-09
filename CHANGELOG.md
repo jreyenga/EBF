@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`ebf.linear_solve`** — closed-form least-squares solve for the model's linear block.
+  With node positions and ellipsoid matrices held fixed, an EBF model is *linear* in
+  `a1`, `b1` and `b2`, so the optimal amplitudes follow from one `lstsq` call rather than
+  gradient descent. Provides `basis_columns`, `design_matrix`, `solve_linear_block`,
+  `refit_amplitudes` and `node_importance`.
+- **`EBF.get_node_importance(X, y)`** — per-node leave-one-out importance *with amplitude
+  refit*, in original output units. The refit matters: with a growing basis
+  (`multiquadric`, `cubic`, …) nodes represent local features by cancelling against one
+  another, so simply zeroing a node's amplitude vastly overstates its importance.
+- **`examples/node_count_gallery.py`** — how overfitting from surplus nodes depends on the
+  basis family, swept to one node per sample. Growing bases build local features by
+  cancellation between nodes and stay smooth; decaying bases give each node a private
+  neighborhood and interpolate the noise. Backs the new
+  [How many nodes?](README.md#how-many-nodes-it-depends-on-the-basis) section. The two
+  figures are not committed — the run is slow and the gallery is large; generate them
+  locally.
+
 - **Sigma-relative threshold specs.** `huber_delta` and `tukey_c` now accept a
   `'<k>sigma'` string (e.g. `'1.0sigma'`, `'3 * sigma'`) in addition to `'auto'` and a
   fixed float. This keeps the adaptive, residual-calibrated threshold of `'auto'` while

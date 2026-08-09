@@ -15,6 +15,29 @@ from ebf.scaling import (compute_scale_offset, scale_data,
                          unscale_output, unscale_nodes)
 from ebf.io import save, restore
 from ebf.train import _train, _validate_fit_params
+from ebf.linear_solve import node_importance
+
+
+def _as_data(X, y):
+    """Combine ``X``/``y`` into the ``(n_points, n_dims+1)`` data convention.
+
+    Accepts either separate arrays, or a single combined array whose last
+    column is the output variable (``y=None``).
+    """
+    X = np.asarray(X)
+    if y is None:
+        if X.ndim != 2 or X.shape[1] < 2:
+            raise ValueError(
+                "When y is None, X must be a 2-D array with at least "
+                "2 columns (inputs + output).")
+        return X
+    y = np.asarray(y)
+    if X.ndim != 2:
+        raise ValueError("X must be 2-D, shape (n_points, n_dims).")
+    if y.ndim != 1 or y.shape[0] != X.shape[0]:
+        raise ValueError(
+            "y must be 1-D with the same number of rows as X.")
+    return np.column_stack([X, y])
 
 
 class EBF:
@@ -164,22 +187,7 @@ class EBF:
         _validate_fit_params(loss_type, val_fraction, patience, huber_delta,
                              tukey_c)
 
-        X = np.asarray(X)
-        if y is None:
-            if X.ndim != 2 or X.shape[1] < 2:
-                raise ValueError(
-                    "When y is None, X must be a 2-D array with at least "
-                    "2 columns (inputs + output).")
-            data = X
-        else:
-            y = np.asarray(y)
-            if X.ndim != 2:
-                raise ValueError("X must be 2-D, shape (n_points, n_dims).")
-            if y.ndim != 1 or y.shape[0] != X.shape[0]:
-                raise ValueError(
-                    "y must be 1-D with the same number of rows as X.")
-            data = np.column_stack([X, y])
-
+        data = _as_data(X, y)
         n_dims = data.shape[1] - 1
 
         # --- Scaling (ADR-003) ---
@@ -291,6 +299,69 @@ class EBF:
 
         S = np.diag(self._scale[:-1])
         return S @ A_scaled @ S
+
+    def get_node_importance(self, X, y=None, ridge=0.0):
+        """Per-node importance by leave-one-out **with amplitude refit**.
+
+        For each node, drops it and re-solves the model's linear block
+        (``a1``, ``b1``, ``b2``) over the surviving nodes in closed form,
+        reporting how much the RMSE degrades.  Node positions and ellipsoids
+        are held fixed, which is what makes the re-solve exact and cheap —
+        see :mod:`ebf.linear_solve`.
+
+        The refit is essential rather than cosmetic.  With a *growing* basis
+        (``multiquadric``, ``cubic``, ``thin_plate``, ...) nodes represent
+        local features by cancelling against one another, so simply zeroing a
+        node's amplitude vastly overstates its importance — the survivors can
+        absorb most of its job once they are allowed to re-solve.
+
+        Parameters
+        ----------
+        X : array-like, shape (n_points, n_dims) or (n_points, n_dims+1)
+            Evaluation points in original (unscaled) space.  If *y* is
+            ``None``, the last column is treated as the output variable.
+            May be held-out data — importance measured on unseen points is
+            the more honest signal.
+        y : array-like, shape (n_points,), optional
+            Output values.  Required when *X* holds only input features.
+        ridge : float, optional
+            Tikhonov penalty for the re-solve.  Default ``0.0``.  A small
+            value (e.g. ``1e-8``) can steady the ranking for growing bases,
+            whose design matrices are near-collinear by construction.
+
+        Returns
+        -------
+        importance : numpy.ndarray, shape (n_nodes,)
+            Increase in RMSE when each node is removed, in **original output
+            units**, ordered to match :meth:`get_nodes`.  Non-negative up to
+            solver tolerance: dropping a column cannot improve a
+            least-squares fit.  Near-zero entries mark nodes whose work the
+            others can absorb — candidates for removal.
+
+        See Also
+        --------
+        get_nodes : the matching node positions.
+
+        Examples
+        --------
+        >>> imp = model.get_node_importance(X, y)
+        >>> order = np.argsort(imp)[::-1]      # most important first
+        """
+        self._check_fitted()
+        data = _as_data(X, y)
+        if data.shape[1] - 1 != self._model.n_dims:
+            raise ValueError(
+                f"data has {data.shape[1] - 1} input dimensions but the "
+                f"model was fitted with {self._model.n_dims}.")
+
+        data_scaled = scale_data(data, self._scale, self._offset)
+        In = data_scaled[:, :-1].astype(np.float32)
+        Out = data_scaled[:, -1].astype(np.float32)
+
+        importance, _rmse_full = node_importance(self._model, In, Out,
+                                                 ridge=ridge)
+        # Scaled-space RMSE -> original output units (ADR-003)
+        return importance / self._scale[-1]
 
     # ------------------------------------------------------------------
     # Save / Load

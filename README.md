@@ -184,10 +184,18 @@ the low-flow, low-pressure-ratio corner where the data thins out.
 ```python
 nodes = model.get_nodes()            # (n_nodes, n_dims) centers, original units
 A     = model.get_ellipsoids()       # (n_nodes, n_dims, n_dims) ellipsoid matrices
+imp   = model.get_node_importance(X_holdout, y_holdout)   # (n_nodes,) RMSE cost of dropping each
 ```
 
 `get_ellipsoids()` returns the `Aᵢ` in the same units as `get_nodes()`, so the two compose
 directly — eigen-decompose `A` to recover each node's axis lengths and orientation.
+
+`get_node_importance()` drops each node in turn and **re-solves the remaining amplitudes in
+closed form**, reporting how much RMSE degrades in original output units. The refit is the
+whole point: with a growing basis, nodes represent features by cancelling against each
+other, so simply zeroing one vastly overstates its importance. Near-zero entries mark nodes
+whose job the others can absorb. Pass held-out data — importance measured on unseen points
+is the more honest signal.
 
 ## Working in Any Number of Dimensions
 
@@ -282,6 +290,51 @@ Then:
 apart, which broadens their influence zones indirectly; `ellipsoid_weight` penalizes sharp
 ellipsoids directly, so reach for it first when a fit is too wiggly.
 
+### How many nodes? It depends on the basis
+
+Over-specifying `n_nodes` is not equally dangerous for every basis, because the two basis
+families fail differently when given surplus capacity:
+
+- **Growing** bases (`multiquadric`, `cubic`, `thin_plate`, `linear`, `quadratic`, `cosh`)
+  increase with distance, so every node influences every point. Local features are built by
+  *cancellation between nodes*, and there is no way to raise a private spike over a single
+  data point. Surplus nodes go into near-collinear directions that leave the surface smooth.
+- **Decaying** bases (`gaussian`, `matern32`, `matern52`, `inv_quadratic`,
+  `inv_multiquadric`, `inv_cosh`) fall to zero with distance, so each node owns a
+  neighborhood and is a local feature in its own right. With one node per sample, every
+  point can get its own bump — and the model can interpolate the noise exactly.
+
+[`examples/node_count_gallery.py`](examples/node_count_gallery.py) takes both to one node
+per sample on a noisy surface. The difference is stark at that end of the ladder: the
+decaying basis drops its training error far below the noise floor and its held-out error
+degrades by roughly an order of magnitude, while the growing basis at the identical node
+count stays smooth and posts its best held-out score.
+
+![Node count gallery](docs/assets/node_count_gallery.png)
+
+![Node count error curves](docs/assets/node_count_error.png)
+
+**Two conditions have to hold before you can see this**, and both are easy to miss:
+
+1. **The ratio has to be extreme.** The gap only opens as `n_nodes` approaches `n_points`.
+   Below roughly `n_nodes/n_points = 0.2` the held-out curve is flat for *both* families —
+   over-specifying costs little there.
+2. **The model has to actually reach capacity.** Gradient descent from a small
+   initialization over a finite step budget is itself a regularizer, and a model that
+   stopped before fitting the signal cannot demonstrate anything about overfitting. Read
+   training RMSE against the noise floor: a model chasing noise sits *below* σ. If it sits
+   above, you are measuring how far Adam got, not what the node count does.
+
+The practical guidance, unchanged for the common case: **start at 1/3 to 1/2 your point
+count.** That is comfortably inside the flat region for either family. If you want to push
+node count high — for detail on a dense dataset — prefer a growing basis, and check training
+RMSE against your expected noise level before trusting the result.
+
+> Measured on one synthetic 2-D surface. The node-count ladder was the only setup here that
+> reached the over-parameterized regime at all; each node costs `1 + n_dims +
+> n_dims(n_dims+1)/2` parameters, so how quickly you get there is dimension-dependent. Treat
+> the direction as the finding, not the exact numbers.
+
 ## Robust Fitting
 
 Real measurements contain noise and the occasional bad point. `loss_type` controls how hard
@@ -367,6 +420,7 @@ for using EBF beyond that.
 | [`comp_map_ebf.py`](examples/comp_map_ebf.py) | Full workflow on a compressor map — every fit parameter and every plot/export tool |
 | [`1d_fit.py`](examples/1d_fit.py) | Smallest end-to-end fit, no data file needed |
 | [`loss_comparison.py`](examples/loss_comparison.py) | rmse vs huber vs tukey on noisy and corrupted data |
+| [`node_count_gallery.py`](examples/node_count_gallery.py) | Overfitting vs node count for a growing and a decaying basis — see [How many nodes?](#how-many-nodes-it-depends-on-the-basis) |
 | [`basis_function_gallery.py`](examples/basis_function_gallery.py) | Plots every registered basis function |
 | [`loss_function_gallery.py`](examples/loss_function_gallery.py) | Loss and influence curves for the three loss types |
 
@@ -377,6 +431,19 @@ regenerate them all with:
 ```bash
 python examples/make_docs_figures.py
 ```
+
+`node_count_gallery.py` is deliberately **not** in that sweep. It needs deep convergence to
+say anything meaningful, so a full run takes on the order of an hour and a half, and its two
+figures are not committed. Generate them once with:
+
+```bash
+python examples/node_count_gallery.py --save-only --cache runs/node_count.npz
+```
+
+The `--cache` file lets you re-render or re-style the figures afterwards without refitting.
+For a quick structural check rather than the real result, add `--steps 8000` — but note that
+at that budget the models never reach capacity and the effect the figure exists to show will
+not appear.
 
 ## Documentation
 
@@ -432,6 +499,7 @@ ebf/                    # Installable package
   train.py              # Shared training loop — single source of truth for the loss
   predict.py            # Inference (functional API)
   basis_functions.py    # Basis function registry
+  linear_solve.py       # Closed-form least-squares solve for the linear block
   scaling.py            # Data standardization
   viz.py                # Plotting and export helpers
   io.py                 # Checkpoint save/restore
