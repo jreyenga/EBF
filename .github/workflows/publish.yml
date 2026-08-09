@@ -1,0 +1,53 @@
+name: Publish to PyPI
+
+# Publishes on a pushed v* tag using PyPI Trusted Publishing (OIDC) — no API
+# token is stored in the repository. One-time setup on PyPI:
+#   PyPI -> Your projects / Publishing -> Add a pending publisher
+#     Owner: jreyenga   Repository: EBF
+#     Workflow: publish.yml   Environment: pypi
+# Also create a GitHub environment named "pypi" (Settings -> Environments) if
+# you want a manual approval gate before anything reaches PyPI.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build sdist and wheel
+        run: |
+          pip install build twine
+          python -m build
+
+      - name: Check metadata and README rendering
+        run: twine check --strict dist/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/ebf
+    permissions:
+      id-token: write        # required for Trusted Publishing
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: distributions
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@release/v1

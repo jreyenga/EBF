@@ -1,0 +1,60 @@
+name: Tests
+
+# Run the pytest suite on every push and PR, across the supported Python range.
+# The build job additionally checks that the sdist/wheel are valid and that the
+# README renders on PyPI — the two things that most often break a release.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install Poetry
+        run: pipx install poetry
+
+      # Resolve fresh rather than from poetry.lock, so the declared dependency
+      # floors in pyproject.toml are what actually gets exercised.
+      - name: Install package and test dependencies
+        run: |
+          pip install .
+          pip install pytest
+
+      - name: Run tests
+        run: pytest -q
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build sdist and wheel
+        run: |
+          pip install build twine
+          python -m build
+
+      - name: Check metadata and README rendering
+        run: twine check --strict dist/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          path: dist/
