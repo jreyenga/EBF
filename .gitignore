@@ -176,3 +176,7 @@ pyrightconfig.json
 /checkpoints/
 # Claude Code local settings (machine-specific paths and permissions)
 .claude/settings.local.json
+
+# Cached fit results from examples/node_count_gallery.py --cache
+runs/
+*.npz

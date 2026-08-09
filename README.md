@@ -184,10 +184,18 @@ the low-flow, low-pressure-ratio corner where the data thins out.
 ```python
 nodes = model.get_nodes()            # (n_nodes, n_dims) centers, original units
 A     = model.get_ellipsoids()       # (n_nodes, n_dims, n_dims) ellipsoid matrices
+imp   = model.get_node_importance(X_holdout, y_holdout)   # (n_nodes,) RMSE cost of dropping each
 ```
 
 `get_ellipsoids()` returns the `Aᵢ` in the same units as `get_nodes()`, so the two compose
 directly — eigen-decompose `A` to recover each node's axis lengths and orientation.
+
+`get_node_importance()` drops each node in turn and **re-solves the remaining amplitudes in
+closed form**, reporting how much RMSE degrades in original output units. The refit is the
+whole point: with a growing basis, nodes represent features by cancelling against each
+other, so simply zeroing one vastly overstates its importance. Near-zero entries mark nodes
+whose job the others can absorb. Pass held-out data — importance measured on unseen points
+is the more honest signal.
 
 ## Working in Any Number of Dimensions
 
@@ -266,11 +274,13 @@ Training (`model.fit(...)`):
 | `seed` | None | Set for reproducible results |
 
 **Start here:** `n_nodes` at roughly 1/3 to 1/2 your point count, everything else default.
+This holds for the default `multiquadric` and other growing bases; if you switch to a
+decaying basis, start lower — see [How many nodes?](#how-many-nodes-it-depends-on-the-basis).
 Then:
 
 | Symptom | Try |
 |---------|-----|
-| Surface is too wiggly / chases noise | Raise `ellipsoid_weight` (start at `0.001`), then `var_weight` |
+| Surface is too wiggly / chases noise | Raise `ellipsoid_weight` (start at `0.001`), then `var_weight`; with a decaying basis, cut `n_nodes` first |
 | Surface is too flat, misses real features | Lower `var_weight`, add nodes |
 | Nodes visibly cluster on top of each other | Raise `var_weight` |
 | A few bad measurements drag the surface | `loss_type='huber'` |
@@ -281,6 +291,73 @@ Then:
 `var_weight` and `ellipsoid_weight` are the two smoothing knobs. `var_weight` pushes nodes
 apart, which broadens their influence zones indirectly; `ellipsoid_weight` penalizes sharp
 ellipsoids directly, so reach for it first when a fit is too wiggly.
+
+### How many nodes? It depends on the basis
+
+Over-specifying `n_nodes` is not equally dangerous for every basis, because the two basis
+families fail differently when given surplus capacity:
+
+- **Growing** bases (`multiquadric`, `cubic`, `thin_plate`, `linear`, `quadratic`, `cosh`)
+  increase with distance, so every node influences every point. Local features are built by
+  *cancellation between nodes*, and there is no way to raise a private spike over a single
+  data point. Surplus nodes go into near-collinear directions that leave the surface smooth.
+- **Decaying** bases (`gaussian`, `matern32`, `matern52`, `inv_quadratic`,
+  `inv_multiquadric`, `inv_cosh`) fall to zero with distance, so each node owns a
+  neighborhood and is a local feature in its own right. With one node per sample, every
+  point can get its own bump — and the model can interpolate the noise exactly.
+
+[`examples/node_count_gallery.py`](examples/node_count_gallery.py) sweeps both from 4 nodes
+to one node per sample — 256 samples of a ridged surface with 5% noise (σ = 2.11), trained
+to convergence at 80,000 steps. The rightmost column is 1539 parameters against 256
+observations.
+
+![Node count gallery](docs/assets/node_count_gallery.png)
+
+The top row barely changes past 32 nodes. The bottom row visibly breaks up from 64 nodes
+onward — those blotches are nodes sitting on individual samples and chasing their noise.
+
+![Node count error curves](docs/assets/node_count_error.png)
+
+| basis | family | best test RMSE | at 256 nodes | penalty | train RMSE at 256 |
+|---|---|---|---|---|---|
+| `multiquadric` | growing | **1.55** (64 nodes) | 1.57 | **1.01×** | 2.01 — at the noise floor |
+| `matern52` | decaying | **1.42** (16 nodes) | 10.26 | **7.2×** | 0.41 — a fifth of σ |
+
+The growing basis is essentially flat once it has enough nodes: 64 or 256 makes no
+difference worth the compute. The decaying basis has a sharp optimum and degrades hard past
+it, and its training error keeps falling below the noise floor the whole way — the signature
+of a model fitting noise rather than signal.
+
+**Two things this depends on**, both easy to miss:
+
+1. **A decaying basis turns early — well before one node per sample.** `matern52` is already
+   past its optimum at 32 nodes (ratio 0.125) and 3.4× worse by 64. The blowup at the far end
+   is the dramatic version, but the damage starts much sooner than "extreme" would suggest.
+2. **The model has to actually reach capacity.** Gradient descent from a small
+   initialization over a finite step budget is itself a regularizer, and a model that stopped
+   before fitting the signal cannot demonstrate anything about overfitting — at a short step
+   budget both families look equally well behaved. Read training RMSE against the noise
+   floor: a model chasing noise sits *below* σ. If it sits above, you are measuring how far
+   Adam got, not what the node count does.
+
+**What to do with this:**
+
+- With the default `multiquadric` — or any growing basis — the **1/3 to 1/2 rule above holds**,
+  and erring high is cheap. This is the main reason it is the default.
+- With a **decaying basis, the rule does not hold**: at 1/3 of 256 points `matern52` is
+  already ~5× worse than its best. Start lower, around 1/10 of your point count, and tune
+  upward while watching held-out error rather than training error.
+- Either way, **compare training RMSE against your expected noise level.** If it has dropped
+  well below, the surface is fitting measurement noise no matter how good the training number
+  looks. `val_fraction=0.15` catches this automatically.
+
+> Measured on one synthetic 2-D surface, one noise level and two of the twelve basis
+> functions — chosen as clear representatives of each family. Each node costs
+> `1 + n_dims + n_dims(n_dims+1)/2` parameters, so how fast you reach the
+> over-parameterized regime is dimension-dependent, and the node counts above will not
+> transfer directly to your data. Treat the direction as the finding, and the specific
+> crossover point as something to check on your own held-out set. Reproduce or extend with
+> `python examples/node_count_gallery.py --save-only`.
 
 ## Robust Fitting
 
@@ -327,6 +404,11 @@ model = ebf.EBF(n_nodes=16, basis='gaussian')
 give every node global reach. **Decaying** functions (`gaussian`, `inv_*`, `matern*`) keep
 node influence local, which limits wild extrapolation outside the data hull.
 
+That locality cuts both ways: it is what tames extrapolation, and also what lets surplus
+nodes chase noise inside the hull. A decaying basis needs its node count chosen with more
+care and is far less forgiving of guessing high — see
+[How many nodes?](#how-many-nodes-it-depends-on-the-basis).
+
 See [`docs/basis_functions.md`](docs/basis_functions.md) for the visual gallery and guidance.
 
 ## Saving and Loading
@@ -367,6 +449,7 @@ for using EBF beyond that.
 | [`comp_map_ebf.py`](examples/comp_map_ebf.py) | Full workflow on a compressor map — every fit parameter and every plot/export tool |
 | [`1d_fit.py`](examples/1d_fit.py) | Smallest end-to-end fit, no data file needed |
 | [`loss_comparison.py`](examples/loss_comparison.py) | rmse vs huber vs tukey on noisy and corrupted data |
+| [`node_count_gallery.py`](examples/node_count_gallery.py) | Overfitting vs node count for a growing and a decaying basis — see [How many nodes?](#how-many-nodes-it-depends-on-the-basis) |
 | [`basis_function_gallery.py`](examples/basis_function_gallery.py) | Plots every registered basis function |
 | [`loss_function_gallery.py`](examples/loss_function_gallery.py) | Loss and influence curves for the three loss types |
 
@@ -377,6 +460,19 @@ regenerate them all with:
 ```bash
 python examples/make_docs_figures.py
 ```
+
+`node_count_gallery.py` is deliberately **not** in that sweep. It needs deep convergence to
+say anything meaningful, so a full run takes on the order of an hour and a half. Its figures
+are committed; regenerate them only if you change the experiment:
+
+```bash
+python examples/node_count_gallery.py --save-only --cache runs/node_count.npz
+```
+
+The `--cache` file lets you re-render or re-style the figures afterwards without refitting.
+For a quick structural check rather than the real result, add `--steps 8000` — but note that
+at that budget the models never reach capacity and the effect the figure exists to show will
+not appear.
 
 ## Documentation
 
@@ -432,6 +528,7 @@ ebf/                    # Installable package
   train.py              # Shared training loop — single source of truth for the loss
   predict.py            # Inference (functional API)
   basis_functions.py    # Basis function registry
+  linear_solve.py       # Closed-form least-squares solve for the linear block
   scaling.py            # Data standardization
   viz.py                # Plotting and export helpers
   io.py                 # Checkpoint save/restore
