@@ -53,6 +53,84 @@ These have logarithmic behavior near zero.
 |------|-----------|-------------|
 | `thin_plate` | $a_1 \cdot r^2 \ln(r^2)$ | Classic thin-plate spline; C1 smooth |
 
+## Choosing a Family: the Node-Count Tradeoff
+
+The growing/decaying split is usually presented as a question about
+extrapolation — and it is, but it also decides how forgiving the basis is
+about `n_nodes`.
+
+The two families fail differently when given surplus capacity:
+
+- **Growing** bases increase with distance, so every node influences every
+  point. Local features are built by *cancellation between nodes*, and there
+  is no way to raise a private spike over a single data point. Surplus nodes
+  go into near-collinear directions that leave the surface smooth.
+- **Decaying** bases fall to zero with distance, so each node owns a
+  neighborhood and is a local feature in its own right. As the node count
+  approaches the sample count, each node can sit on a point and chase its
+  noise.
+
+[`examples/node_count_gallery.py`](https://github.com/jreyenga/EBF/blob/main/examples/node_count_gallery.py)
+sweeps a representative of each family from 4 nodes to one node per sample —
+256 samples of a ridged surface with 5% noise ($\sigma = 2.11$), trained to
+convergence at 80,000 steps. The rightmost column is 1539 parameters against
+256 observations.
+
+![Fitted surface against node count, for a growing and a decaying basis](assets/node_count_gallery.png)
+
+The top row barely changes past 32 nodes. The bottom row visibly breaks up
+from 64 nodes onward — those blotches are nodes sitting on individual samples
+and chasing their noise.
+
+![Train and test RMSE against node count](assets/node_count_error.png)
+
+| basis | family | best test RMSE | at 256 nodes | penalty | train RMSE at 256 |
+|---|---|---|---|---|---|
+| `multiquadric` | growing | **1.55** (64 nodes) | 1.57 | **1.01×** | 2.01 — at the noise floor |
+| `matern52` | decaying | **1.42** (16 nodes) | 10.26 | **7.2×** | 0.41 — a fifth of $\sigma$ |
+
+The growing basis is essentially flat once it has enough nodes. The decaying
+basis has a sharp optimum and degrades hard past it, and its training error
+keeps falling below the noise floor the whole way — the signature of a model
+fitting noise rather than signal.
+
+!!! warning "Two conditions, both easy to miss"
+
+    **A decaying basis turns early — well before one node per sample.**
+    `matern52` is already past its optimum at 32 nodes (ratio 0.125) and
+    3.4× worse by 64. The blowup at the far end is the dramatic version, but
+    the damage starts much sooner than "extreme" would suggest.
+
+    **The model has to actually reach capacity.** Gradient descent from a
+    small initialization over a finite step budget is itself a regularizer,
+    and a model that stopped before fitting the signal cannot demonstrate
+    anything about overfitting — at a short step budget both families look
+    equally well behaved. Read training RMSE against the noise floor: a model
+    chasing noise sits *below* $\sigma$. If it sits above, you are measuring
+    how far Adam got, not what the node count does.
+
+**What to do with this:**
+
+- With the default `multiquadric` — or any growing basis — the usual
+  guidance of `n_nodes` at 1/3 to 1/2 your point count holds, and erring high
+  is cheap. This is the main reason it is the default.
+- With a **decaying basis that rule does not hold**: at 1/3 of 256 points
+  `matern52` is already ~5× worse than its best. Start lower, around 1/10 of
+  your point count, and tune upward while watching held-out error rather
+  than training error.
+- Either way, compare training RMSE against your expected noise level.
+  Setting [`val_fraction=0.15`](loss_types.md) catches this automatically.
+
+!!! note "Scope of this measurement"
+
+    One synthetic 2-D surface, one noise level, and two of the twelve basis
+    functions — chosen as clear representatives of each family. Each node
+    costs $1 + n_{dims} + n_{dims}(n_{dims}+1)/2$ parameters, so how fast you
+    reach the over-parameterized regime is dimension-dependent, and the node
+    counts above will not transfer directly to your data. Treat the direction
+    as the finding, and the specific crossover point as something to check on
+    your own held-out set.
+
 ## Notes
 
 - **$r$** is the non-Euclidean distance from the input point to a node (not
