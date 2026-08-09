@@ -36,19 +36,24 @@ classifiers = [
 # Runtime dependencies of the ``ebf`` package itself. matplotlib/scipy/cmasher
 # are required because ``ebf/__init__.py`` re-exports ``ebf.viz``. pandas and
 # openpyxl are used only by examples/ and live in the ``examples`` extra.
+#
+# Floors are the versions the suite is actually tested against, not the oldest
+# that might work. CI resolves to the newest compatible release, so a lower
+# floor would be an untested claim on the PyPI page. Lowering one later is a
+# non-breaking change — do it when a run proves the older version passes.
 dependencies = [
-    "tensorflow (>=2.16,<3.0.0)",
-    "numpy (>=1.26)",
-    "scipy (>=1.11)",
-    "matplotlib (>=3.8)",
+    "tensorflow (>=2.21.0,<3.0.0)",
+    "numpy (>=2.4)",
+    "scipy (>=1.17)",
+    "matplotlib (>=3.10)",
     # Marker mirrors cmasher's own `<4` cap so Poetry can resolve against our
     # open-ended requires-python.
-    "cmasher (>=1.6) ; python_version >= \"3.11\" and python_version < \"4\"",
+    "cmasher (>=1.9.2) ; python_version >= \"3.11\" and python_version < \"4\"",
 ]
 
 [project.optional-dependencies]
 examples = [
-    "pandas (>=2.0)",
+    "pandas (>=3.0)",
     "openpyxl (>=3.1)",
 ]
 

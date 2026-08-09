@@ -42,8 +42,9 @@ First release published to PyPI — `pip install ebf`.
 
 - **Packaging.** `pandas` and `openpyxl` are used only by the example scripts and moved
   out of the runtime dependencies into an `examples` extra (`pip install "ebf[examples]"`).
-  Dependency floors were relaxed (TensorFlow `>=2.16`) and `numpy` is now declared
-  explicitly rather than inherited from TensorFlow.
+  `numpy` is now declared explicitly rather than inherited from TensorFlow. Dependency
+  floors are set to the versions the test suite runs against (TensorFlow `>=2.21`) rather
+  than the oldest that might work; they will be lowered as older versions are verified.
 - **`ebf.__version__`** is now exposed, read from the installed package metadata.
 
 ## [0.1.0] — 2026-08-07

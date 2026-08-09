@@ -3068,4 +3068,4 @@ examples = ["openpyxl", "pandas"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11"
-content-hash = "e34c0be5ea9d215aded57f18479060331af0a879bb8de1b45ddd6de10139ed93"
+content-hash = "b320583c3b08c8e9df71fdbb584156917f76a7f32514030f69e771b9dfff1ee3"
