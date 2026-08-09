@@ -52,16 +52,21 @@ that two variables act *together*, not merely that one matters more than another
 ## Installation
 
 ```bash
-# Clone and install in development mode
-git clone https://github.com/jreyenga/EBF.git
-cd EBF
-poetry install
+pip install ebf
 ```
 
-Or with pip:
+The example scripts additionally need pandas and openpyxl:
 
 ```bash
-pip install -e .
+pip install "ebf[examples]"
+```
+
+For development work on EBF itself:
+
+```bash
+git clone https://github.com/jreyenga/EBF.git
+cd EBF
+poetry install --with dev
 ```
 
 ## Quickstart

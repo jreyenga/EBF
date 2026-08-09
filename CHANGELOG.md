@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-08-09
+
+First release published to PyPI — `pip install ebf`.
+
 ### Added
 
 - **`ebf.linear_solve`** — closed-form least-squares solve for the model's linear block.
@@ -33,6 +37,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   letting you set the tuning constant K yourself — previously the only way to change K
   was to give up adaptivity entirely and pin an absolute threshold. `'auto'` remains the
   default and is unchanged (`1.345σ` for Huber, `4.685σ` for Tukey). See ADR-015.
+
+### Changed
+
+- **Packaging.** `pandas` and `openpyxl` are used only by the example scripts and moved
+  out of the runtime dependencies into an `examples` extra (`pip install "ebf[examples]"`).
+  `numpy` is now declared explicitly rather than inherited from TensorFlow. Dependency
+  floors are set to the versions the test suite runs against (TensorFlow `>=2.21`) rather
+  than the oldest that might work; they will be lowered as older versions are verified.
+- **`ebf.__version__`** is now exposed, read from the installed package metadata.
 
 ## [0.1.0] — 2026-08-07
 
@@ -77,4 +90,5 @@ First public release.
 - Architecture decisions are recorded in [`docs/design/DECISIONS.md`](docs/design/DECISIONS.md);
   several document changes that look like safe simplifications but are not.
 
+[0.2.0]: https://github.com/jreyenga/EBF/releases/tag/v0.2.0
 [0.1.0]: https://github.com/jreyenga/EBF/releases/tag/v0.1.0

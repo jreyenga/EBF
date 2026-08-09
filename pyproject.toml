@@ -1,31 +1,97 @@
 [project]
 name = "ebf"
-version = "0.1.0"
+version = "0.2.0"
 description = "Elliptical Basis Function interpolation for scattered engineering data"
 license = {text = "MIT"}
 authors = [
-    {name = "jreyenga",email = "40841386+jreyenga@users.noreply.github.com"}
+    {name = "Jim Reyenga",email = "40841386+jreyenga@users.noreply.github.com"}
 ]
 readme = "README.md"
 requires-python = ">=3.11"
+keywords = [
+    "interpolation",
+    "radial-basis-function",
+    "rbf",
+    "elliptical-basis-function",
+    "surrogate-model",
+    "scattered-data",
+    "regression",
+    "tensorflow",
+    "engineering",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Manufacturing",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+# Runtime dependencies of the ``ebf`` package itself. matplotlib/scipy/cmasher
+# are required because ``ebf/__init__.py`` re-exports ``ebf.viz``. pandas and
+# openpyxl are used only by examples/ and live in the ``examples`` extra.
+#
+# Floors are the versions the suite is actually tested against, not the oldest
+# that might work. CI resolves to the newest compatible release, so a lower
+# floor would be an untested claim on the PyPI page. Lowering one later is a
+# non-breaking change — do it when a run proves the older version passes.
 dependencies = [
     "tensorflow (>=2.21.0,<3.0.0)",
-    "matplotlib (>=3.10.8,<4.0.0)",
-    "scipy (>=1.17.1,<2.0.0)",
-    "pandas (>=3.0.2,<4.0.0)",
-    "openpyxl (>=3.1.5,<4.0.0)",
-    "cmasher (>=1.9.2,<2.0.0) ; python_version >= \"3.11\" and python_version < \"4\"",
+    "numpy (>=2.4)",
+    "scipy (>=1.17)",
+    "matplotlib (>=3.10)",
+    # Marker mirrors cmasher's own `<4` cap so Poetry can resolve against our
+    # open-ended requires-python.
+    "cmasher (>=1.9.2) ; python_version >= \"3.11\" and python_version < \"4\"",
 ]
 
+[project.optional-dependencies]
+examples = [
+    "pandas (>=3.0)",
+    "openpyxl (>=3.1)",
+]
+
+[project.urls]
+Homepage = "https://github.com/jreyenga/EBF"
+Documentation = "https://jreyenga.github.io/EBF/"
+Repository = "https://github.com/jreyenga/EBF"
+Changelog = "https://github.com/jreyenga/EBF/blob/main/CHANGELOG.md"
+Issues = "https://github.com/jreyenga/EBF/issues"
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+[tool.poetry]
+# Ship only the library. examples/, docs/ and data/ stay in the repository —
+# they need data files and dev dependencies that the package does not carry.
+# The sdist adds tests/ so a downstream packager can verify a build, plus the
+# algorithm derivation and changelog the docstrings refer to.
+packages = [{include = "ebf"}]
+include = [
+    {path = "tests", format = "sdist"},
+    {path = "ALGORITHM.md", format = "sdist"},
+    {path = "CHANGELOG.md", format = "sdist"},
+]
+exclude = ["**/__pycache__"]
 
 [dependency-groups]
 dev = [
     "mkdocs (>=1.6.1,<2.0.0)",
     "mkdocs-material (>=9.7.6,<10.0.0)",
     "mkdocstrings[python] (>=1.0.3,<2.0.0)",
-    "pytest (>=9.0.3,<10.0.0)"
+    "pytest (>=9.0.3,<10.0.0)",
+    "build (>=1.2.0)",
+    "twine (>=6.0.0)",
+    # Needed by examples/ (and therefore by make_docs_figures.py) — same as the
+    # `examples` extra, repeated here so `poetry install --with dev` is enough
+    # to regenerate every figure in the docs.
+    "pandas (>=2.0)",
+    "openpyxl (>=3.1)",
 ]

@@ -5,13 +5,13 @@ data. EBF generalizes Radial Basis Function (RBF) interpolation by giving **ever
 own learnable ellipsoid** instead of a single shared spherical radius — so instead of
 assuming what "distance" means between your variables, the model learns it.
 
-![RBF vs EBF on a ridged test surface](docs/assets/rbf_vs_ebf.png)
+![RBF vs EBF on a ridged test surface](https://raw.githubusercontent.com/jreyenga/EBF/main/docs/assets/rbf_vs_ebf.png)
 
 *50 scattered samples of a surface with a narrow diagonal ridge. Scipy's RBF places a center
 at every sample (50 of them) and still rings around the ridge — RMSE 32.10. EBF uses 16
 learned nodes and follows it — RMSE 5.61. Both are scored against ground truth inside the
 convex hull of the samples; the faint regions outside it are extrapolation, shown for
-context. Reproduce with [`examples/RBF_vs_EBF.py`](examples/RBF_vs_EBF.py).*
+context. Reproduce with [`examples/RBF_vs_EBF.py`](https://github.com/jreyenga/EBF/blob/main/examples/RBF_vs_EBF.py).*
 
 ## What Makes It Different
 
@@ -19,12 +19,12 @@ A conventional RBF measures distance from every center with one shared, circular
 a center can only ever cover a round patch. An EBF node carries its own positive-definite
 matrix `Aᵢ`, and the optimizer is free to stretch and rotate it during training.
 
-![How EBF nodes adapt to the data](docs/assets/node_ellipsoids.png)
+![How EBF nodes adapt to the data](https://raw.githubusercontent.com/jreyenga/EBF/main/docs/assets/node_ellipsoids.png)
 
 *Three nodes fit to two narrow ridges at +30° and −40°. Two nodes elongate and turn onto a
 ridge each; the third stays broad and carries the background. Nothing instructs the model to
 do this — it falls out of minimizing fit error. Reproduce with
-[`examples/node_ellipsoids.py`](examples/node_ellipsoids.py).*
+[`examples/node_ellipsoids.py`](https://github.com/jreyenga/EBF/blob/main/examples/node_ellipsoids.py).*
 
 The model equation:
 
@@ -36,7 +36,7 @@ where `rᵢ² = (x − vᵢ)ᵀ Aᵢ (x − vᵢ)` and each `Aᵢ = LᵢLᵢᵀ 
 via Cholesky factorization. A global linear trend term captures broad gradients, while the
 basis function sum captures nonlinear detail.
 
-See [`ALGORITHM.md`](ALGORITHM.md) for the full derivation.
+See [`ALGORITHM.md`](https://github.com/jreyenga/EBF/blob/main/ALGORITHM.md) for the full derivation.
 
 ### Why This Matters More As Dimensions Grow
 
@@ -76,18 +76,23 @@ sensible scaling; in 6-D, with mixed units and interactions, you generally canno
 ## Installation
 
 ```bash
-pip install git+https://github.com/jreyenga/EBF.git
+pip install ebf
 ```
 
 or with poetry:
 
 ```bash
-poetry add git+https://github.com/jreyenga/EBF.git
+poetry add ebf
 ```
 
-Requires Python >= 3.11 and TensorFlow >= 2.21. Additional dependencies (matplotlib, scipy,
-pandas, openpyxl) install automatically. For a development install, see
-[Contributing](#contributing).
+Requires Python >= 3.11. TensorFlow, numpy, scipy, matplotlib and cmasher install
+automatically. The example scripts additionally need pandas and openpyxl:
+
+```bash
+pip install "ebf[examples]"
+```
+
+For a development install, see [Contributing](#contributing).
 
 ## Quick Start
 
@@ -110,7 +115,7 @@ query = np.linspace(x.min(), x.max(), 200).reshape(-1, 1)
 y_fit = model.predict(query)
 ```
 
-Full script: [`examples/1d_fit.py`](examples/1d_fit.py).
+Full script: [`examples/1d_fit.py`](https://github.com/jreyenga/EBF/blob/main/examples/1d_fit.py).
 
 **Data contract:** inputs are `(n_points, n_dims)` and outputs `(n_points,)`. You can also
 pass a single combined `(n_points, n_dims+1)` array, in which case **the last column is
@@ -155,14 +160,14 @@ ebf.export_grid("lookup.csv", grid, dim_names=['X1', 'X2'])
 `.npz` (compact, full precision). Contour plots mask everything outside the convex hull of
 your training data by default, so you don't mistake extrapolation for a fit.
 
-Full details in [`docs/visualization.md`](docs/visualization.md).
+Full details in [`docs/visualization.md`](https://github.com/jreyenga/EBF/blob/main/docs/visualization.md).
 
 ### One figure, whole fit
 
 `summary_plot_3d()` is step 4 above — it composes the surface and all three diagnostics into
 a single figure. This is a compressor efficiency map: 56 operating points, 9 nodes.
 
-![Compressor map fit summary](docs/assets/compressor_map_summary.png)
+![Compressor map fit summary](https://raw.githubusercontent.com/jreyenga/EBF/main/docs/assets/compressor_map_summary.png)
 
 *Left: the fitted efficiency surface, with training data and the learned node positions
 (orange triangles). Right, top to bottom: prediction vs data with R² = 0.9964; residuals
@@ -170,7 +175,7 @@ vs prediction, RMSE 0.0083 — about 1.3% of the 0.184–0.843 efficiency range,
 standing clearly apart; and the training loss, which hit its `loss_threshold` after 11,783 of
 the 80,000 requested steps. Every data point is shaded by its absolute error on one shared
 red scale (colorbar, far right), so the same shade means the same error on all three panels.
-Reproduce with [`examples/comp_map_ebf.py`](examples/comp_map_ebf.py).*
+Reproduce with [`examples/comp_map_ebf.py`](https://github.com/jreyenga/EBF/blob/main/examples/comp_map_ebf.py).*
 
 Read together these answer the three questions worth asking of any fit: **is it accurate**
 (correlation), **is it wrong anywhere in particular** (residuals), and **did it actually
@@ -238,7 +243,7 @@ a 2-D slice you can contour.
 
 ### The low end
 
-1-D works too, and [`examples/1d_fit.py`](examples/1d_fit.py) demonstrates it — though it is
+1-D works too, and [`examples/1d_fit.py`](https://github.com/jreyenga/EBF/blob/main/examples/1d_fit.py) demonstrates it — though it is
 admittedly overkill. With a single input there is no cross-dimensional relationship left to
 learn, so each ellipsoid collapses to a scalar width and EBF reduces to something close to a
 conventional RBF. The one thing you still gain is that **node locations are trainable**, so
@@ -306,17 +311,17 @@ families fail differently when given surplus capacity:
   neighborhood and is a local feature in its own right. With one node per sample, every
   point can get its own bump — and the model can interpolate the noise exactly.
 
-[`examples/node_count_gallery.py`](examples/node_count_gallery.py) sweeps both from 4 nodes
+[`examples/node_count_gallery.py`](https://github.com/jreyenga/EBF/blob/main/examples/node_count_gallery.py) sweeps both from 4 nodes
 to one node per sample — 256 samples of a ridged surface with 5% noise (σ = 2.11), trained
 to convergence at 80,000 steps. The rightmost column is 1539 parameters against 256
 observations.
 
-![Node count gallery](docs/assets/node_count_gallery.png)
+![Node count gallery](https://raw.githubusercontent.com/jreyenga/EBF/main/docs/assets/node_count_gallery.png)
 
 The top row barely changes past 32 nodes. The bottom row visibly breaks up from 64 nodes
 onward — those blotches are nodes sitting on individual samples and chasing their noise.
 
-![Node count error curves](docs/assets/node_count_error.png)
+![Node count error curves](https://raw.githubusercontent.com/jreyenga/EBF/main/docs/assets/node_count_error.png)
 
 | basis | family | best test RMSE | at 256 nodes | penalty | train RMSE at 256 |
 |---|---|---|---|---|---|
@@ -364,13 +369,13 @@ of a model fitting noise rather than signal.
 Real measurements contain noise and the occasional bad point. `loss_type` controls how hard
 a residual pulls on the surface.
 
-![Loss type comparison on noisy and outlier-corrupted data](docs/assets/loss_comparison.png)
+![Loss type comparison on noisy and outlier-corrupted data](https://raw.githubusercontent.com/jreyenga/EBF/main/docs/assets/loss_comparison.png)
 
 *Same surface, fit three ways under two corruption scenarios, each scored against clean
 ground truth. With noise alone all three land within ~10% of each other (rmse 7.81, huber
 7.71, tukey 8.44). Add just two gross outliers and squared error collapses — RMSE 23.33,
 with a visible gash torn across the surface — while both robust losses hold near 7.2 (huber
-7.21, tukey 7.57). Reproduce with [`examples/loss_comparison.py`](examples/loss_comparison.py).*
+7.21, tukey 7.57). Reproduce with [`examples/loss_comparison.py`](https://github.com/jreyenga/EBF/blob/main/examples/loss_comparison.py).*
 
 **Huber is the sensible default.** It was at least as good as Tukey in both scenarios above
 and degrades gracefully. Tukey earns its keep when outliers are numerous or extreme enough
@@ -409,7 +414,7 @@ nodes chase noise inside the hull. A decaying basis needs its node count chosen 
 care and is far less forgiving of guessing high — see
 [How many nodes?](#how-many-nodes-it-depends-on-the-basis).
 
-See [`docs/basis_functions.md`](docs/basis_functions.md) for the visual gallery and guidance.
+See [`docs/basis_functions.md`](https://github.com/jreyenga/EBF/blob/main/docs/basis_functions.md) for the visual gallery and guidance.
 
 ## Saving and Loading
 
@@ -444,14 +449,14 @@ for using EBF beyond that.
 
 | Script | What it shows |
 |--------|---------------|
-| [`RBF_vs_EBF.py`](examples/RBF_vs_EBF.py) | **Start here.** Head-to-head accuracy against scipy's RBF |
-| [`node_ellipsoids.py`](examples/node_ellipsoids.py) | Minimal illustration of how nodes adapt their shape |
-| [`comp_map_ebf.py`](examples/comp_map_ebf.py) | Full workflow on a compressor map — every fit parameter and every plot/export tool |
-| [`1d_fit.py`](examples/1d_fit.py) | Smallest end-to-end fit, no data file needed |
-| [`loss_comparison.py`](examples/loss_comparison.py) | rmse vs huber vs tukey on noisy and corrupted data |
-| [`node_count_gallery.py`](examples/node_count_gallery.py) | Overfitting vs node count for a growing and a decaying basis — see [How many nodes?](#how-many-nodes-it-depends-on-the-basis) |
-| [`basis_function_gallery.py`](examples/basis_function_gallery.py) | Plots every registered basis function |
-| [`loss_function_gallery.py`](examples/loss_function_gallery.py) | Loss and influence curves for the three loss types |
+| [`RBF_vs_EBF.py`](https://github.com/jreyenga/EBF/blob/main/examples/RBF_vs_EBF.py) | **Start here.** Head-to-head accuracy against scipy's RBF |
+| [`node_ellipsoids.py`](https://github.com/jreyenga/EBF/blob/main/examples/node_ellipsoids.py) | Minimal illustration of how nodes adapt their shape |
+| [`comp_map_ebf.py`](https://github.com/jreyenga/EBF/blob/main/examples/comp_map_ebf.py) | Full workflow on a compressor map — every fit parameter and every plot/export tool |
+| [`1d_fit.py`](https://github.com/jreyenga/EBF/blob/main/examples/1d_fit.py) | Smallest end-to-end fit, no data file needed |
+| [`loss_comparison.py`](https://github.com/jreyenga/EBF/blob/main/examples/loss_comparison.py) | rmse vs huber vs tukey on noisy and corrupted data |
+| [`node_count_gallery.py`](https://github.com/jreyenga/EBF/blob/main/examples/node_count_gallery.py) | Overfitting vs node count for a growing and a decaying basis — see [How many nodes?](#how-many-nodes-it-depends-on-the-basis) |
+| [`basis_function_gallery.py`](https://github.com/jreyenga/EBF/blob/main/examples/basis_function_gallery.py) | Plots every registered basis function |
+| [`loss_function_gallery.py`](https://github.com/jreyenga/EBF/blob/main/examples/loss_function_gallery.py) | Loss and influence curves for the three loss types |
 
 Every script takes `--save-only` to skip the interactive window. The figures embedded in
 this README and the docs site are produced by these scripts, not checked in by hand —
@@ -480,14 +485,14 @@ not appear.
 
 | Page | Contents |
 |------|----------|
-| [`docs/algorithm_overview.md`](docs/algorithm_overview.md) | Plain-language guide to how EBF works |
-| [`ALGORITHM.md`](ALGORITHM.md) | Model equation, tensor shapes, loss, optimizer |
-| [`docs/basis_functions.md`](docs/basis_functions.md) | Basis function reference and gallery |
-| [`docs/loss_types.md`](docs/loss_types.md) | Noise and outlier handling — rmse vs huber vs tukey |
-| [`docs/visualization.md`](docs/visualization.md) | Plotting and lookup-table export |
-| [`docs/api.md`](docs/api.md) | API reference (generated from docstrings) |
-| [`docs/examples/rbf_vs_ebf.md`](docs/examples/rbf_vs_ebf.md) | The headline comparison, annotated |
-| [`docs/examples/compressor_map.md`](docs/examples/compressor_map.md) | Annotated compressor map walkthrough |
+| [`docs/algorithm_overview.md`](https://github.com/jreyenga/EBF/blob/main/docs/algorithm_overview.md) | Plain-language guide to how EBF works |
+| [`ALGORITHM.md`](https://github.com/jreyenga/EBF/blob/main/ALGORITHM.md) | Model equation, tensor shapes, loss, optimizer |
+| [`docs/basis_functions.md`](https://github.com/jreyenga/EBF/blob/main/docs/basis_functions.md) | Basis function reference and gallery |
+| [`docs/loss_types.md`](https://github.com/jreyenga/EBF/blob/main/docs/loss_types.md) | Noise and outlier handling — rmse vs huber vs tukey |
+| [`docs/visualization.md`](https://github.com/jreyenga/EBF/blob/main/docs/visualization.md) | Plotting and lookup-table export |
+| [`docs/api.md`](https://github.com/jreyenga/EBF/blob/main/docs/api.md) | API reference (generated from docstrings) |
+| [`docs/examples/rbf_vs_ebf.md`](https://github.com/jreyenga/EBF/blob/main/docs/examples/rbf_vs_ebf.md) | The headline comparison, annotated |
+| [`docs/examples/compressor_map.md`](https://github.com/jreyenga/EBF/blob/main/docs/examples/compressor_map.md) | Annotated compressor map walkthrough |
 
 Build the docs site locally with `poetry install --with dev && mkdocs serve`, then open
 `http://127.0.0.1:8000`.
@@ -502,21 +507,21 @@ poetry install --with dev
 poetry run pytest
 ```
 
-Design documentation lives in [`docs/design/`](docs/design):
+Design documentation lives in [`docs/design/`](https://github.com/jreyenga/EBF/tree/main/docs/design):
 
 | File | Contents |
 |------|----------|
-| [`DECISIONS.md`](docs/design/DECISIONS.md) | Architecture decision records — **read the relevant ADR before changing core algorithm logic** |
-| [`CONVENTIONS.md`](docs/design/CONVENTIONS.md) | Naming rules, tensor shape notation, data contract |
-| [`ROADMAP.md`](docs/design/ROADMAP.md) | Status, open work, planned features |
-| [`SMOOTHNESS.md`](docs/design/SMOOTHNESS.md) | Noise and smoothness research |
-| [`SESSION_LOG.md`](docs/design/SESSION_LOG.md) | Decisions not otherwise captured in git history |
+| [`DECISIONS.md`](https://github.com/jreyenga/EBF/blob/main/docs/design/DECISIONS.md) | Architecture decision records — **read the relevant ADR before changing core algorithm logic** |
+| [`CONVENTIONS.md`](https://github.com/jreyenga/EBF/blob/main/docs/design/CONVENTIONS.md) | Naming rules, tensor shape notation, data contract |
+| [`ROADMAP.md`](https://github.com/jreyenga/EBF/blob/main/docs/design/ROADMAP.md) | Status, open work, planned features |
+| [`SMOOTHNESS.md`](https://github.com/jreyenga/EBF/blob/main/docs/design/SMOOTHNESS.md) | Noise and smoothness research |
+| [`SESSION_LOG.md`](https://github.com/jreyenga/EBF/blob/main/docs/design/SESSION_LOG.md) | Decisions not otherwise captured in git history |
 
 Several ADRs are load-bearing: ADR-001 (`band_part` on the ellipsoid weights), ADR-002 (the
 node-spread regularizer), and ADR-010 (why an L2 amplitude penalty was tried and rejected)
 each document a change that looks like a safe simplification but is not.
 
-[`CLAUDE.md`](CLAUDE.md) is the primer for AI-assisted work on this repo — a summary of the
+[`CLAUDE.md`](https://github.com/jreyenga/EBF/blob/main/CLAUDE.md) is the primer for AI-assisted work on this repo — a summary of the
 above plus the project's hard rules.
 
 ## Project Structure
@@ -540,8 +545,8 @@ docs/                   # MkDocs documentation source
 
 ## Changelog
 
-Release history is in [`CHANGELOG.md`](CHANGELOG.md). Current version: **0.1.0**.
+Release history is in [`CHANGELOG.md`](https://github.com/jreyenga/EBF/blob/main/CHANGELOG.md). Current version: **0.2.0**.
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+MIT — see [`LICENSE`](https://github.com/jreyenga/EBF/blob/main/LICENSE).
