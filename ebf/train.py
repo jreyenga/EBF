@@ -26,7 +26,7 @@ VAL_EVERY = 100
 # Adaptive robust-loss threshold (ADR-013/ADR-014): steps between
 # recalibrations from the current residuals when the threshold is adaptive
 # ('auto' or a '<k>sigma' spec).
-DELTA_EVERY = 100
+THRESHOLD_EVERY = 100
 
 # threshold = K * sigma_hat, with sigma_hat = MAD_TO_SIGMA * MAD(residuals).
 # The MAD (median absolute deviation) is a residual-scale estimate that
@@ -34,10 +34,11 @@ DELTA_EVERY = 100
 # sigma.  HUBER_K = 1.345 is the classical tuning constant that retains 95%
 # efficiency on Gaussian noise (~18% of points in the linear zone);
 # TUKEY_K = 4.685 is its biweight counterpart (also 95% efficiency, with
-# influence redescending to zero at the threshold).  These are the K used by
-# 'auto'; a '<k>sigma' spec substitutes the user's K (ADR-015).  The floor
-# keeps the threshold from collapsing to 0 on noise-free data, where Huber
-# would degenerate to pure L1 and Tukey would reject everything.
+# influence redescending to zero at the threshold).  'auto' picks the K
+# matching loss_type (ADR-016); a '<k>sigma' spec substitutes the user's K
+# (ADR-015).  The floor keeps the threshold from collapsing to 0 on
+# noise-free data, where Huber would degenerate to pure L1 and Tukey would
+# reject everything.
 HUBER_K = 1.345
 TUKEY_K = 4.685
 MAD_TO_SIGMA = 1.4826
@@ -48,10 +49,15 @@ _SIGMA_SPEC = re.compile(
     r'^\s*((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*\*?\s*sigma\s*$')
 
 
-def _parse_threshold(name, value, default_k):
-    """Resolve a robust-loss threshold spec into (adaptive, number).
+def _default_k(loss_type):
+    """Classical tuning constant for *loss_type*, used by ``'auto'``."""
+    return TUKEY_K if loss_type == 'tukey' else HUBER_K
 
-    Three accepted forms (ADR-013/014/015)::
+
+def _parse_threshold(value, default_k):
+    """Resolve an outlier_threshold spec into (adaptive, number).
+
+    Three accepted forms (ADR-013/014/015/016)::
 
         'auto'      -> (True,  default_k)  K * sigma_hat, classical constant
         '2.5sigma'  -> (True,  2.5)        K * sigma_hat, caller's constant
@@ -59,7 +65,9 @@ def _parse_threshold(name, value, default_k):
 
     When *adaptive* is True the second element is the tuning constant K
     multiplying the MAD-based sigma estimate; when it is False the second
-    element is the fixed threshold itself.
+    element is the fixed threshold itself.  *default_k* is the constant
+    ``'auto'`` resolves to — it depends on the loss (see _default_k), which
+    is why one parameter can serve both robust losses (ADR-016).
     """
     if isinstance(value, str):
         if value.strip() == 'auto':
@@ -68,23 +76,22 @@ def _parse_threshold(name, value, default_k):
         if match is not None and float(match.group(1)) > 0.0:
             return True, float(match.group(1))
         raise ValueError(
-            f"{name} must be 'auto', a sigma-relative spec such as "
-            f"'2.5sigma', or a positive number, got '{value}'")
+            "outlier_threshold must be 'auto', a sigma-relative spec such "
+            f"as '2.5sigma', or a positive number, got '{value}'")
     if not value > 0:
         raise ValueError(
-            f"{name} must be 'auto', a sigma-relative spec such as "
-            f"'2.5sigma', or a positive number, got {value}")
+            "outlier_threshold must be 'auto', a sigma-relative spec such "
+            f"as '2.5sigma', or a positive number, got {value}")
     return False, float(value)
 
 
 def _validate_fit_params(loss_type, val_fraction=0.0, patience=10,
-                         huber_delta='auto', tukey_c='auto'):
+                         outlier_threshold='auto'):
     """Shared hyperparameter validation for run() and EBF.fit()."""
     if loss_type not in ('huber', 'rmse', 'tukey'):
         raise ValueError(
             f"loss_type must be 'rmse', 'huber', or 'tukey', got '{loss_type}'")
-    _parse_threshold('huber_delta', huber_delta, HUBER_K)
-    _parse_threshold('tukey_c', tukey_c, TUKEY_K)
+    _parse_threshold(outlier_threshold, _default_k(loss_type))
     if not 0.0 <= val_fraction < 1.0:
         raise ValueError(f"val_fraction must be in [0, 1), got {val_fraction}")
     if patience < 1:
@@ -93,7 +100,7 @@ def _validate_fit_params(loss_type, val_fraction=0.0, patience=10,
 
 def _train(model, In, Out, *, steps, lr, var_weight,
            ellipsoid_weight=0.0,
-           loss_type='rmse', huber_delta='auto', tukey_c='auto',
+           loss_type='rmse', outlier_threshold='auto',
            loss_threshold=None,
            val_fraction=0.0, patience=10, seed=None,
            verbose=True):
@@ -114,23 +121,21 @@ def _train(model, In, Out, *, steps, lr, var_weight,
                      ``0.0`` disables the penalty
     loss_type      : str — ``'rmse'``, ``'huber'`` (ADR-009/013), or
                      ``'tukey'`` (ADR-014, redescending — rejects outliers)
-    huber_delta    : ``'auto'``, ``'<k>sigma'`` or float — Huber threshold.
-                     ``'auto'`` (default, ADR-013) recalibrates the threshold
-                     every ``DELTA_EVERY`` steps from the current residuals
-                     (``1.345 * 1.4826 * MAD``), so it tracks the noise floor
-                     as the fit tightens.  ``'<k>sigma'`` (e.g. ``'1.0sigma'``,
-                     ADR-015) does the same with the caller's tuning constant
-                     in place of 1.345.  A float fixes the threshold in scaled
-                     data space
-    tukey_c        : ``'auto'``, ``'<k>sigma'`` or float — Tukey biweight
-                     rejection point (ADR-014).  ``'auto'`` (default) uses
-                     ``4.685 * 1.4826 * MAD`` with the same recalibration
-                     cadence; ``'<k>sigma'`` (e.g. ``'3sigma'``, ADR-015)
-                     substitutes the caller's constant.  A float fixes it in
-                     scaled data space (not recommended — the adaptive forms
-                     anneal from an effectively quadratic start, a fixed
-                     small c can reject most points at initialization and
-                     stall training)
+    outlier_threshold : ``'auto'``, ``'<k>sigma'`` or float — residual
+                     magnitude beyond which a point is treated as an outlier;
+                     Huber's delta and Tukey's rejection point c are the same
+                     knob (ADR-016), ignored when *loss_type* is ``'rmse'``.
+                     ``'auto'`` (default, ADR-013/014) recalibrates it every
+                     ``THRESHOLD_EVERY`` steps from the current residuals
+                     (``K * 1.4826 * MAD``, with the classical K for the
+                     loss — 1.345 for Huber, 4.685 for Tukey), so it tracks
+                     the noise floor as the fit tightens.  ``'<k>sigma'``
+                     (e.g. ``'3sigma'``, ADR-015) does the same with the
+                     caller's K.  A float fixes the threshold in scaled data
+                     space (not recommended for Tukey — the adaptive forms
+                     anneal from an effectively quadratic start, whereas a
+                     fixed small c can reject most points at initialization
+                     and stall training)
     loss_threshold : float or None — stop early when the training loss
                      drops to or below this value; ``None`` disables
     val_fraction   : float — fraction of points held out for validation
@@ -203,16 +208,14 @@ def _train(model, In, Out, *, steps, lr, var_weight,
     # is calibrated against the *residual* scale, not the data scale — a
     # fixed data-scale threshold sits far above converged residuals, and
     # the robust loss silently degenerates to a pure quadratic with no
-    # outlier resistance.
+    # outlier resistance.  One parameter serves both robust losses (ADR-016):
+    # they differ only in the K that 'auto' resolves to, and loss_type
+    # already says which.
     robust = loss_type in ('huber', 'tukey')
     if robust:
-        if loss_type == 'huber':
-            thresh_param, default_k, name = huber_delta, HUBER_K, 'huber_delta'
-        else:
-            thresh_param, default_k, name = tukey_c, TUKEY_K, 'tukey_c'
         # adaptive -> number is the tuning constant K; fixed -> the threshold
-        adaptive_thresh, number = _parse_threshold(name, thresh_param,
-                                                   default_k)
+        adaptive_thresh, number = _parse_threshold(outlier_threshold,
+                                                   _default_k(loss_type))
         if adaptive_thresh:
             thresh_k = number
             thresh_t = tf.Variable(1.0, trainable=False, dtype=tf.float32)
@@ -313,7 +316,7 @@ def _train(model, In, Out, *, steps, lr, var_weight,
         loss = train_step()
         loss_val = loss.numpy()
 
-        if adaptive_thresh and step % DELTA_EVERY == 0:
+        if adaptive_thresh and step % THRESHOLD_EVERY == 0:
             thresh_val = refresh_thresh()
 
         val_loss = None
@@ -375,8 +378,7 @@ def run(data, n_nodes,
         var_weight=0.2,
         ellipsoid_weight=0.0,
         loss_type='rmse',
-        huber_delta='auto',
-        tukey_c='auto',
+        outlier_threshold='auto',
         path="./",
         filename="my-model",
         train_steps=60000,
@@ -404,22 +406,20 @@ def run(data, n_nodes,
                       get linear treatment; ADR-009/013), or ``'tukey'``
                       (redescending — outliers beyond the rejection point exert
                       zero pull; ADR-014)
-    huber_delta     : ``'auto'``, ``'<k>sigma'`` or float — Huber threshold.
-                      ``'auto'`` (default) recalibrates the threshold every 100
-                      steps from the current residual spread (``1.345 * sigma``)
-                      so roughly the largest ~18% of residuals get linear
-                      (outlier-resistant) treatment.  ``'<k>sigma'`` — e.g.
-                      ``'1.0sigma'`` — keeps that adaptivity but sets the tuning
-                      constant yourself (lower K = more aggressive
-                      downweighting).  A float fixes the threshold in scaled
-                      data space instead.  See ADR-013/015
-    tukey_c         : ``'auto'``, ``'<k>sigma'`` or float — Tukey biweight
-                      rejection point; residuals beyond it are ignored entirely.
-                      ``'auto'`` (default, recommended) tracks the residual noise
-                      floor at ``4.685 * sigma``, annealing from an effectively
-                      quadratic start; ``'<k>sigma'`` — e.g. ``'3sigma'`` —
-                      rejects more aggressively while keeping the annealing.  A
-                      float fixes it in scaled data space.  See ADR-014/015
+    outlier_threshold : ``'auto'``, ``'<k>sigma'`` or float — residual size
+                      beyond which a point counts as an outlier (Huber's delta
+                      and Tukey's rejection point are one knob, ADR-016).
+                      Ignored when ``loss_type='rmse'``.  ``'auto'`` (default)
+                      recalibrates every 100 steps from the current residual
+                      spread, using the classical constant for the loss —
+                      ``1.345 * sigma`` for Huber, so roughly the largest ~18%
+                      of residuals get linear (outlier-resistant) treatment;
+                      ``4.685 * sigma`` for Tukey, which anneals from an
+                      effectively quadratic start.  ``'<k>sigma'`` — e.g.
+                      ``'3sigma'`` — keeps that adaptivity but sets the tuning
+                      constant yourself (lower K = more aggressive).  A float
+                      fixes the threshold in scaled data space instead.  See
+                      ADR-013/014/015/016
     path            : str — directory for checkpoint files (default: './')
     filename        : str — checkpoint filename stem (default: 'my-model')
     train_steps     : int — number of optimizer steps (default: 60000)
@@ -457,8 +457,7 @@ def run(data, n_nodes,
               a third ``val_loss`` column is added (NaN except at evaluation
               steps)
     """
-    _validate_fit_params(loss_type, val_fraction, patience, huber_delta,
-                         tukey_c)
+    _validate_fit_params(loss_type, val_fraction, patience, outlier_threshold)
 
     Scale, Offset = compute_scale_offset(data)
     if verbose:
@@ -477,8 +476,7 @@ def run(data, n_nodes,
                                 var_weight=var_weight,
                                 ellipsoid_weight=ellipsoid_weight,
                                 loss_type=loss_type,
-                                huber_delta=huber_delta,
-                                tukey_c=tukey_c,
+                                outlier_threshold=outlier_threshold,
                                 loss_threshold=loss_threshold,
                                 val_fraction=val_fraction, patience=patience,
                                 seed=seed, verbose=verbose)

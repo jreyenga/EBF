@@ -81,16 +81,19 @@ many there are. Raising `n_outliers` or `outlier_size` in
 `examples/loss_comparison.py` shows it taking the lead.
 
 !!! warning "Tukey is non-convex"
-    A fixed, small `tukey_c` can reject most of the data at initialization and
-    stall training before it starts. Prefer an adaptive setting — `'auto'` or a
-    `'<k>sigma'` spec — which anneals from an effectively quadratic start as the
-    residual scale tightens.
+    A fixed, small `outlier_threshold` can reject most of the data at
+    initialization and stall training before it starts. Prefer an adaptive
+    setting — `'auto'` or a `'<k>sigma'` spec — which anneals from an
+    effectively quadratic start as the residual scale tightens.
 
 ## Adaptive Thresholds
 
-Both `huber_delta` and `tukey_c` default to `'auto'` and are expressed in
-**scaled data space**, not your original units — the model standardizes inputs
-and outputs internally.
+Both robust losses take their threshold from a single parameter,
+`outlier_threshold` — Huber's $\delta$ and Tukey's $c$ are the same knob under
+different names, and only one of them is ever in play (ADR-016). It defaults to
+`'auto'`, is ignored when `loss_type='rmse'`, and when given as a float is
+expressed in **scaled data space**, not your original units — the model
+standardizes inputs and outputs internally.
 
 With `'auto'`, the threshold is recalibrated every 100 steps from a robust
 (median-absolute-deviation) estimate of the current residual spread. This
@@ -98,7 +101,7 @@ matters because the right threshold at step 0, when the surface is still far
 from the data, is very different from the right threshold at convergence. As
 the fit tightens, the threshold tracks it down.
 
-Each parameter accepts three forms:
+The parameter accepts three forms:
 
 | Value | Threshold | Adapts during training? |
 |-------|-----------|-------------------------|
@@ -107,9 +110,10 @@ Each parameter accepts three forms:
 | `0.8` | fixed at 0.8, in scaled data space | No |
 
 ```python
-model.fit(X, y, loss_type='huber', huber_delta='auto')       # recommended
-model.fit(X, y, loss_type='huber', huber_delta='1.0sigma')   # adaptive, custom K
-model.fit(X, y, loss_type='huber', huber_delta=0.8)          # fixed threshold
+model.fit(X, y, loss_type='huber', outlier_threshold='auto')       # recommended
+model.fit(X, y, loss_type='huber', outlier_threshold='1.0sigma')   # adaptive, custom K
+model.fit(X, y, loss_type='huber', outlier_threshold=0.8)          # fixed threshold
+model.fit(X, y, loss_type='tukey', outlier_threshold='3sigma')     # same knob, Tukey's c
 ```
 
 The spec is whitespace- and `*`-tolerant: `'3sigma'`, `'3 sigma'`, and
@@ -127,19 +131,29 @@ to contamination. **Lower $K$ downweights more aggressively.**
 | `'tukey'` | 4.685 (95% efficiency) | `'3sigma'` | Rejects considerably more; a common choice when outliers are numerous |
 
 Below about $K = 2$ for Tukey the annealing argument starts to break down and
-training can stall, for the same reason a small fixed `c` does.
+training can stall, for the same reason a small fixed $c$ does.
 
 Pass a **float** only when you have a specific reason to pin the threshold in
 absolute terms — e.g. you know the instrument's noise floor in scaled units and
 want it held there regardless of how the fit evolves.
 
-!!! note
-    `huber_delta` is only read when `loss_type='huber'`, and `tukey_c` only when
-    `loss_type='tukey'`. Setting one while using the other loss has no effect.
+!!! warning "K is not comparable across losses"
+    The two losses have different default constants, so the same `'<k>sigma'`
+    spec means opposite things: `'3sigma'` is *less* aggressive than Huber's
+    default of 1.345, but *more* aggressive than Tukey's 4.685. Read K against
+    the default for the loss you are actually using, not as an absolute
+    number — and note that changing `loss_type` while holding a non-`'auto'`
+    threshold changes the behavior. Left at `'auto'`, it follows the loss
+    automatically.
+
+!!! note "Renamed in 0.3.0"
+    `outlier_threshold` replaces the separate `huber_delta` and `tukey_c`
+    parameters, which have been removed. Rename whichever one your code used;
+    the accepted values and defaults are unchanged (ADR-016).
 
 ## Related
 
 - [Visualization](visualization.md#residual-plot) — the residual plot is the
   quickest way to judge whether a robust loss is warranted
 - [Algorithm Overview](algorithm_overview.md) — where the loss sits in training
-- [Decisions](design/DECISIONS.md) — ADR-009, ADR-013, ADR-014
+- [Decisions](design/DECISIONS.md) — ADR-009, ADR-013, ADR-014, ADR-016

@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — Breaking
+
+- **`huber_delta` and `tukey_c` are now a single `outlier_threshold` parameter** on
+  `EBF.fit()` and `run()`. The old names have been removed; passing either raises
+  `TypeError`. Only one was ever read — the training loop picks by `loss_type` and
+  ignores the other, so `huber_delta=0.4` with `loss_type='tukey'` was silently doing
+  nothing. Behavior is otherwise identical: `'auto'` still resolves to the classical
+  constant for the loss in use (`1.345σ` for Huber, `4.685σ` for Tukey), and the
+  `'<k>sigma'` and fixed-float forms are unchanged. See ADR-016.
+
+  ```python
+  # before
+  model.fit(X, y, loss_type='huber', huber_delta='2sigma')
+  model.fit(X, y, loss_type='tukey', tukey_c='3sigma')
+  # after
+  model.fit(X, y, loss_type='huber', outlier_threshold='2sigma')
+  model.fit(X, y, loss_type='tukey', outlier_threshold='3sigma')
+  ```
+
+  Saved checkpoints are unaffected — thresholds are training-time hyperparameters and
+  were never serialized. Note that a `'<k>sigma'` spec is not comparable across losses:
+  `'3sigma'` is aggressive for Huber and lenient for Tukey.
+
 ## [0.2.0] — 2026-08-09
 
 First release published to PyPI — `pip install ebf`.

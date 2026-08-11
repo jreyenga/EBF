@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 import ebf
-from ebf.train import HUBER_K, TUKEY_K, _parse_threshold
+from ebf.train import HUBER_K, TUKEY_K, _default_k, _parse_threshold
 
 
 def _r2_score(y_true, y_pred):
@@ -73,27 +73,27 @@ class TestTrainPredict:
         Out, _ = ebf.run_points(data[:, :-1], Scale, Offset, file)
         assert np.all(np.isfinite(Out))
 
-    def test_huber_delta_invalid(self):
+    def test_outlier_threshold_invalid(self):
         data = self._make_1d_data(n=20)
-        with pytest.raises(ValueError, match="huber_delta must be"):
+        with pytest.raises(ValueError, match="outlier_threshold must be"):
             ebf.run(data, n_nodes=6, loss_type='huber',
-                    huber_delta='bogus', train_steps=10)
+                    outlier_threshold='bogus', train_steps=10)
 
-    def test_huber_delta_sigma_spec(self, tmp_path):
+    def test_huber_sigma_spec(self, tmp_path):
         """A '<k>sigma' spec stays adaptive with the caller's K (ADR-015)."""
         data = self._make_1d_data(n=20)
         Scale, Offset, file = ebf.run(
-            data, n_nodes=6, loss_type='huber', huber_delta='1.0sigma',
+            data, n_nodes=6, loss_type='huber', outlier_threshold='1.0sigma',
             train_steps=2000,
             path=str(tmp_path) + "/", filename="huber_sigma"
         )
         Out, _ = ebf.run_points(data[:, :-1], Scale, Offset, file)
         assert np.all(np.isfinite(Out))
 
-    def test_tukey_c_sigma_spec(self, tmp_path):
+    def test_tukey_sigma_spec(self, tmp_path):
         data = self._make_1d_data(n=20)
         Scale, Offset, file = ebf.run(
-            data, n_nodes=6, loss_type='tukey', tukey_c='3sigma',
+            data, n_nodes=6, loss_type='tukey', outlier_threshold='3sigma',
             train_steps=2000,
             path=str(tmp_path) + "/", filename="tukey_sigma"
         )
@@ -106,7 +106,7 @@ class TestTrainPredict:
         results = []
         for i, delta in enumerate(('auto', f'{HUBER_K}sigma')):
             Scale, Offset, file = ebf.run(
-                data, n_nodes=6, loss_type='huber', huber_delta=delta,
+                data, n_nodes=6, loss_type='huber', outlier_threshold=delta,
                 train_steps=500, seed=0, verbose=False,
                 path=str(tmp_path) + "/", filename=f"equiv{i}"
             )
@@ -124,11 +124,19 @@ class TestTrainPredict:
         Out, _ = ebf.run_points(data[:, :-1], Scale, Offset, file)
         assert np.all(np.isfinite(Out))
 
-    def test_tukey_c_invalid(self):
+    def test_outlier_threshold_negative(self):
         data = self._make_1d_data(n=20)
-        with pytest.raises(ValueError, match="tukey_c must be"):
+        with pytest.raises(ValueError, match="outlier_threshold must be"):
             ebf.run(data, n_nodes=6, loss_type='tukey',
-                    tukey_c=-2.0, train_steps=10)
+                    outlier_threshold=-2.0, train_steps=10)
+
+    @pytest.mark.parametrize("old_name", ['huber_delta', 'tukey_c'])
+    def test_old_threshold_names_removed(self, old_name):
+        """huber_delta/tukey_c collapsed into outlier_threshold (ADR-016)."""
+        data = self._make_1d_data(n=20)
+        with pytest.raises(TypeError):
+            ebf.run(data, n_nodes=6, loss_type='huber', train_steps=10,
+                    **{old_name: 0.5})
 
     def test_rmse_explicit(self, tmp_path):
         data = self._make_1d_data()
@@ -179,15 +187,19 @@ class TestParseThreshold:
         ('1e-1sigma', 0.1),
     ])
     def test_adaptive_forms(self, spec, expected_k):
-        adaptive, k = _parse_threshold('huber_delta', spec, HUBER_K)
+        adaptive, k = _parse_threshold(spec, HUBER_K)
         assert adaptive is True
         assert k == pytest.approx(expected_k)
 
     def test_auto_uses_loss_specific_default(self):
-        assert _parse_threshold('tukey_c', 'auto', TUKEY_K) == (True, TUKEY_K)
+        """One parameter, but 'auto' still resolves per loss (ADR-016)."""
+        assert _default_k('huber') == HUBER_K
+        assert _default_k('tukey') == TUKEY_K
+        assert _parse_threshold('auto', _default_k('tukey')) == (True, TUKEY_K)
+        assert _parse_threshold('auto', _default_k('huber')) == (True, HUBER_K)
 
     def test_fixed_float(self):
-        adaptive, value = _parse_threshold('huber_delta', 0.4, HUBER_K)
+        adaptive, value = _parse_threshold(0.4, HUBER_K)
         assert adaptive is False
         assert value == pytest.approx(0.4)
 
@@ -196,8 +208,8 @@ class TestParseThreshold:
         'autos', '2.5 std', '', 0.0, -1.0, float('nan'),
     ])
     def test_rejects_invalid(self, spec):
-        with pytest.raises(ValueError, match="huber_delta must be"):
-            _parse_threshold('huber_delta', spec, HUBER_K)
+        with pytest.raises(ValueError, match="outlier_threshold must be"):
+            _parse_threshold(spec, HUBER_K)
 
 
 class TestTrainingHistory:

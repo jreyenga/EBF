@@ -156,43 +156,47 @@ class TestFit:
         with pytest.raises(ValueError, match="loss_type must be"):
             m.fit(x, y, steps=100, loss_type='invalid', verbose=False)
 
-    def test_fit_huber_delta_custom(self):
+    def test_fit_huber_threshold_custom(self):
         """A fixed float threshold is still supported (ADR-013)."""
         x, y = _make_1d_data(n=20)
         m = ebf.EBF(n_nodes=6)
-        m.fit(x, y, steps=500, loss_type='huber', huber_delta=0.5,
+        m.fit(x, y, steps=500, loss_type='huber', outlier_threshold=0.5,
               verbose=False)
         assert m._is_fitted is True
 
-    def test_fit_huber_delta_sigma_spec(self):
+    def test_fit_huber_sigma_spec(self):
         """'<k>sigma' keeps the adaptive threshold with a custom K (ADR-015)."""
         x, y = _make_1d_data(n=20)
         m = ebf.EBF(n_nodes=6)
-        m.fit(x, y, steps=500, loss_type='huber', huber_delta='1.0sigma',
+        m.fit(x, y, steps=500, loss_type='huber', outlier_threshold='1.0sigma',
               verbose=False)
         assert m._is_fitted is True
         assert np.all(np.isfinite(m.predict(x)))
 
-    def test_fit_tukey_c_sigma_spec(self):
+    def test_fit_tukey_sigma_spec(self):
         x, y = _make_1d_data(n=20)
         m = ebf.EBF(n_nodes=6)
-        m.fit(x, y, steps=500, loss_type='tukey', tukey_c='3sigma',
+        m.fit(x, y, steps=500, loss_type='tukey', outlier_threshold='3sigma',
               verbose=False)
         assert m._is_fitted is True
         assert np.all(np.isfinite(m.predict(x)))
 
-    def test_fit_huber_delta_invalid(self):
+    def test_fit_outlier_threshold_invalid(self):
         x, y = _make_1d_data(n=20)
         m = ebf.EBF(n_nodes=6)
-        with pytest.raises(ValueError, match="huber_delta must be"):
-            m.fit(x, y, steps=100, loss_type='huber', huber_delta='bogus',
-                  verbose=False)
-        with pytest.raises(ValueError, match="huber_delta must be"):
-            m.fit(x, y, steps=100, loss_type='huber', huber_delta='0sigma',
-                  verbose=False)
-        with pytest.raises(ValueError, match="huber_delta must be"):
-            m.fit(x, y, steps=100, loss_type='huber', huber_delta=-1.0,
-                  verbose=False)
+        for bad in ('bogus', '0sigma', -1.0):
+            with pytest.raises(ValueError, match="outlier_threshold must be"):
+                m.fit(x, y, steps=100, loss_type='huber',
+                      outlier_threshold=bad, verbose=False)
+
+    @pytest.mark.parametrize("old_name", ['huber_delta', 'tukey_c'])
+    def test_old_threshold_names_removed(self, old_name):
+        """huber_delta/tukey_c collapsed into outlier_threshold (ADR-016)."""
+        x, y = _make_1d_data(n=20)
+        m = ebf.EBF(n_nodes=6)
+        with pytest.raises(TypeError):
+            m.fit(x, y, steps=100, loss_type='huber', verbose=False,
+                  **{old_name: 0.5})
 
     def test_fit_tukey_auto_c(self):
         """loss_type='tukey' with the default adaptive rejection point
@@ -204,22 +208,20 @@ class TestFit:
         r2 = _r2_score(y, m.predict(x))
         assert r2 > 0.90, f"Tukey (auto c) R²={r2:.3f} below threshold"
 
-    def test_fit_tukey_c_custom(self):
+    def test_fit_tukey_threshold_custom(self):
         x, y = _make_1d_data(n=20)
         m = ebf.EBF(n_nodes=6)
-        m.fit(x, y, steps=500, loss_type='tukey', tukey_c=5.0,
+        m.fit(x, y, steps=500, loss_type='tukey', outlier_threshold=5.0,
               verbose=False)
         assert m._is_fitted is True
 
-    def test_fit_tukey_c_invalid(self):
+    def test_fit_tukey_threshold_invalid(self):
         x, y = _make_1d_data(n=20)
         m = ebf.EBF(n_nodes=6)
-        with pytest.raises(ValueError, match="tukey_c must be"):
-            m.fit(x, y, steps=100, loss_type='tukey', tukey_c='bogus',
-                  verbose=False)
-        with pytest.raises(ValueError, match="tukey_c must be"):
-            m.fit(x, y, steps=100, loss_type='tukey', tukey_c=0.0,
-                  verbose=False)
+        for bad in ('bogus', 0.0):
+            with pytest.raises(ValueError, match="outlier_threshold must be"):
+                m.fit(x, y, steps=100, loss_type='tukey',
+                      outlier_threshold=bad, verbose=False)
 
     def test_fit_combined_too_few_cols(self):
         m = ebf.EBF(n_nodes=5)
@@ -502,7 +504,7 @@ class TestAPIParity:
         run_params = inspect.signature(ebf.run).parameters
         fit_params = inspect.signature(ebf.EBF.fit).parameters
         for name in ('var_weight', 'ellipsoid_weight', 'loss_type',
-                     'huber_delta', 'tukey_c', 'val_fraction', 'patience'):
+                     'outlier_threshold', 'val_fraction', 'patience'):
             assert run_params[name].default == fit_params[name].default, (
                 f"Default for '{name}' differs: run()="
                 f"{run_params[name].default!r} vs "

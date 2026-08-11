@@ -747,6 +747,6 @@ Non-`_weight` parameters:
 | Parameter | Controls |
 |-----------|----------|
 | `loss_type` | `'rmse'` or `'huber'` (S1b) |
-| `huber_delta` | Huber loss threshold (S1b) |
+| `huber_delta` | Huber loss threshold (S1b) — **shipped as `outlier_threshold`, ADR-016** |
 | `val_fraction` | Validation split ratio (S2) — **implemented, ADR-012** |
 | `patience` | Early stopping patience (S2) — **implemented, ADR-012** |

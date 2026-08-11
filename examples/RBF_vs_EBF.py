@@ -40,8 +40,8 @@ if __name__ == "__main__":
         var_weight=0.01,         # light node-spread regularization
         ellipsoid_weight=0.001,  # light smoothness penalty (ADR-011)
         loss_type='huber',       # robust to any rough spots (ADR-009)
-        huber_delta='auto',      # threshold tracks the residual noise floor at 1.345·sigma (ADR-013);
-                                 #   '<k>sigma' sets K yourself, a float pins it (ADR-015)
+        outlier_threshold='auto',  # tracks the residual noise floor — 1.345·sigma for huber (ADR-013);
+                                   #   '<k>sigma' sets K yourself, a float pins it (ADR-015/016)
         seed=42,
     )
     nodes = model.get_nodes()

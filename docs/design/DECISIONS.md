@@ -354,6 +354,9 @@ all residuals are inside delta, so `loss_threshold`, `var_weight`, and
 **Supersedes:** the `huber_delta = 1.3` default from ADR-009 (fixed floats remain
 supported for users who want manual control).
 
+**Renamed by ADR-016:** the parameter described here as `huber_delta` is now
+`outlier_threshold`; `DELTA_EVERY` is now `THRESHOLD_EVERY`. Behavior is unchanged.
+
 ---
 
 ## ADR-014: Tukey Biweight Loss (Redescending — Outlier Rejection)
@@ -363,6 +366,9 @@ supported for users who want manual control).
 ADR-013 adaptive-threshold machinery: `c = 4.685 * 1.4826 * MAD(residuals)`, recalibrated
 every 100 steps (`DELTA_EVERY`), floored at `THRESHOLD_FLOOR = 1e-3`, and the same
 `sqrt(2 * mean(rho))` pseudo-RMSE scaling.
+
+**Renamed by ADR-016:** `tukey_c` is now `outlier_threshold`, shared with Huber —
+reusing ADR-013's machinery wholesale is exactly why one parameter suffices.
 
 **Rationale:** Huber (ADR-009/013) *downweights* outliers — beyond delta their influence
 is capped at a constant, but they still pull on the surface forever. The Tukey biweight is
@@ -442,3 +448,55 @@ severely contaminated data, and the failure is visible in the loss trace.
 **Unchanged:** the fixed-float form, the default constants, `refresh_thresh()` (it already
 read K from the enclosing scope), the checkpoint format (thresholds are training-time
 hyperparameters and were never serialized), and every public signature.
+
+**Renamed by ADR-016:** `huber_delta` and `tukey_c` are now the single parameter
+`outlier_threshold`, and the parser signature dropped its `name` argument —
+`_parse_threshold(value, default_k)`. The grammar and semantics above are unchanged.
+
+---
+
+## ADR-016: One `outlier_threshold` Parameter for Both Robust Losses
+
+**Decision:** `huber_delta` and `tukey_c` are replaced by a single `outlier_threshold`
+parameter on `EBF.fit()` and `run()`. The old names are **removed, not deprecated** — a
+0.3.0 breaking change. `'auto'` resolves K from `loss_type` via `_default_k()`
+(`HUBER_K = 1.345` / `TUKEY_K = 4.685`), so the defaults and all three accepted forms
+(`'auto'`, `'<k>sigma'`, float) behave exactly as before. `_parse_threshold` loses its
+`name` argument, and `DELTA_EVERY` is renamed `THRESHOLD_EVERY` now that it is not
+Huber-specific.
+
+**Rationale:** the two parameters were never independent. Only one is ever read —
+`_train()` selects on `loss_type` and discards the other — and both fed the same
+`_parse_threshold`, the same non-trainable `tf.Variable`, the same MAD recalibration
+(ADR-013), the same `THRESHOLD_FLOOR`, and the same pseudo-RMSE scaling. The only real
+difference was the constant `'auto'` resolves to, and `loss_type` already determines
+that. Two names for one slot cost a wider `fit()` signature and created a silent failure
+mode: `huber_delta=0.4` with `loss_type='tukey'` is accepted, validated, and ignored.
+Naming the *concept* — the residual size past which a point counts as an outlier — rather
+than each loss's textbook symbol ($\delta$, $c$) makes that unrepresentable and reads
+better for the engineering audience this library targets.
+
+**Alternatives rejected:**
+- *Deprecation shim forwarding the old names* — the usual courtesy, but the library is
+  two releases old with a small user base, and the shim would have to carry a
+  both-passed conflict check and a per-name warning through the signature of two public
+  functions. A rename this mechanical is cheaper for a user to apply than for the
+  library to carry indefinitely. Removal makes the break loud (`TypeError` at the call
+  site) rather than silent.
+- *Keeping them separate to preserve per-loss defaults* — unnecessary; `'auto'` already
+  gets the right constant from `loss_type`.
+- *Naming it `k_factor` / `noise_factor`* — describes only the `'<k>sigma'` form and
+  misdescribes the fixed-float form, which is an absolute threshold, not a multiplier.
+
+**Accepted cost:** a `'<k>sigma'` spec or fixed float is not portable across loss types —
+`'3sigma'` is aggressive for Huber and lenient for Tukey — so changing `loss_type` while
+holding a non-`'auto'` threshold changes the behavior. This was equally true before (the
+old parameter simply stopped being read, which is worse: the fit changed with no
+indication the setting had been dropped). Documented in `docs/loss_types.md`; not
+enforced, since a caller may well want the same absolute threshold under both losses.
+
+**Unchanged:** all training math, the default constants, the recalibration cadence,
+`refresh_thresh()`, the verbose `delta=` / `c=` labels (they name the mathematical
+symbol for the loss in use, which is still the clearest thing to print), and the
+checkpoint format — thresholds are training-time hyperparameters and were never
+serialized, so models saved before this change load unaffected.

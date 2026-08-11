@@ -88,8 +88,9 @@ if __name__ == "__main__":
                 var_weight=0.01,
                 ellipsoid_weight=0.001,
                 loss_type=loss_type,
-                huber_delta='auto',    # only used by 'huber' (ADR-013); '1.0sigma' downweights harder
-                tukey_c='auto',        # only used by 'tukey' (ADR-014); '3sigma' rejects harder
+                outlier_threshold='auto',  # one knob for both robust losses (ADR-016) — 'auto' picks
+                                           #   1.345·sigma for huber, 4.685·sigma for tukey; a
+                                           #   '<k>sigma' spec overrides K (ADR-015), ignored by rmse
                 seed=42,
                 verbose=False,
             )

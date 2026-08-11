@@ -88,8 +88,8 @@ class EBF:
     # ------------------------------------------------------------------
 
     def fit(self, X, y=None, *, steps=60000, lr=0.01, var_weight=0.2,
-            ellipsoid_weight=0.0, loss_type='rmse', huber_delta='auto',
-            tukey_c='auto',
+            ellipsoid_weight=0.0, loss_type='rmse',
+            outlier_threshold='auto',
             val_fraction=0.0, patience=10,
             verbose=True, loss_threshold=None, seed=None):
         """Train the model on input data.
@@ -123,26 +123,26 @@ class EBF:
             redescending — residuals beyond the rejection point exert zero
             pull on the surface, so gross outliers are effectively
             discarded.  See ADR-009/013/014.
-        huber_delta : ``'auto'``, ``'<k>sigma'`` or float, optional
-            Huber loss threshold.  Default is ``'auto'`` (ADR-013):
-            ``1.345 * sigma``, recalibrated every 100 steps from the
-            current residual spread (a robust MAD estimate), so roughly
-            the largest ~18% of residuals get linear, outlier-resistant
-            treatment as the fit tightens.  A sigma-relative spec such as
-            ``'1.0sigma'`` keeps that adaptivity but sets the tuning
-            constant yourself — lower K downweights more aggressively
-            (ADR-015).  A float fixes the threshold in scaled data space
-            instead.  Only used when ``loss_type='huber'``.
-        tukey_c : ``'auto'``, ``'<k>sigma'`` or float, optional
-            Tukey biweight rejection point.  Default is ``'auto'``
-            (ADR-014, recommended): ``4.685 * sigma`` with the same MAD
-            recalibration, which anneals from an effectively quadratic
-            start — important because the Tukey loss is non-convex and a
-            fixed small ``c`` can reject most points at initialization and
-            stall training.  A sigma-relative spec such as ``'3sigma'``
-            rejects more aggressively while keeping that annealing
-            (ADR-015).  A float fixes it in scaled data space.  Only used
-            when ``loss_type='tukey'``.
+        outlier_threshold : ``'auto'``, ``'<k>sigma'`` or float, optional
+            Residual size beyond which a point is treated as an outlier.
+            This is Huber's ``delta`` and Tukey's rejection point ``c`` —
+            one knob, since only one is ever in play (ADR-016).  Ignored
+            when ``loss_type='rmse'``.  Default is ``'auto'``: the
+            threshold is recalibrated every 100 steps from the current
+            residual spread (a robust MAD estimate) using the classical
+            constant for the loss in use — ``1.345 * sigma`` for Huber
+            (ADR-013), so roughly the largest ~18% of residuals get
+            linear, outlier-resistant treatment as the fit tightens, and
+            ``4.685 * sigma`` for Tukey (ADR-014), which anneals from an
+            effectively quadratic start.  That annealing matters: the
+            Tukey loss is non-convex, and a fixed small ``c`` can reject
+            most points at initialization and stall training.  A
+            sigma-relative spec such as ``'3sigma'`` keeps the adaptivity
+            but sets the tuning constant yourself — lower K is more
+            aggressive (ADR-015).  Note that K is not comparable across
+            losses: ``'3sigma'`` is aggressive for Huber and lenient for
+            Tukey.  A float fixes the threshold in scaled data space
+            instead.
         val_fraction : float, optional
             Fraction of points held out as a validation set for early
             stopping (see ADR-012).  Default is ``0.0`` — no split,
@@ -184,8 +184,8 @@ class EBF:
         a third ``val_loss`` column is added (NaN except at evaluation
         steps).
         """
-        _validate_fit_params(loss_type, val_fraction, patience, huber_delta,
-                             tukey_c)
+        _validate_fit_params(loss_type, val_fraction, patience,
+                             outlier_threshold)
 
         data = _as_data(X, y)
         n_dims = data.shape[1] - 1
@@ -209,8 +209,7 @@ class EBF:
                                     var_weight=var_weight,
                                     ellipsoid_weight=ellipsoid_weight,
                                     loss_type=loss_type,
-                                    huber_delta=huber_delta,
-                                    tukey_c=tukey_c,
+                                    outlier_threshold=outlier_threshold,
                                     loss_threshold=loss_threshold,
                                     val_fraction=val_fraction,
                                     patience=patience,

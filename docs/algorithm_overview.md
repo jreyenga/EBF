@@ -84,18 +84,18 @@ The loss function has up to three parts:
    (root-mean-square error). For noisy data, you can switch to Huber loss
    with `loss_type='huber'`. Huber loss behaves quadratically for small
    residuals (like RMSE) but switches to linear for residuals larger than
-   `huber_delta`. This makes the model robust to noisy outliers — a single
+   `outlier_threshold`. This makes the model robust to noisy outliers — a single
    bad measurement won't warp the entire surface toward it. RMSE squares
    every residual, so a point that's 10x noisier than the rest becomes 100x
    more influential. Huber caps that influence at 10x.
 
-   By default (`huber_delta='auto'`, i.e. `1.345·σ`) the threshold is
+   By default (`outlier_threshold='auto'`, i.e. `1.345·σ` for Huber) the threshold is
    recalibrated every 100 steps from the spread of the current residuals (a
    robust median-based estimate that outliers cannot corrupt), so it tracks the
    noise floor as the fit tightens and roughly the largest ~18% of residuals get
    the linear, outlier-resistant treatment. If you want a different
    efficiency/robustness trade-off, pass a sigma-relative spec such as
-   `huber_delta='1.0sigma'` — the threshold stays adaptive, only the tuning
+   `outlier_threshold='1.0sigma'` — the threshold stays adaptive, only the tuning
    constant changes. A plain float pins the threshold in scaled data space
    instead. The Huber term is also reported on the same scale as RMSE (it
    equals RMSE exactly when no residual exceeds the threshold), so
@@ -105,16 +105,17 @@ The loss function has up to three parts:
    For data containing *erroneous* points (bad sensor readings) rather than
    merely noisy ones, `loss_type='tukey'` goes further: the Tukey biweight
    is a *redescending* loss whose pull on the surface drops smoothly to
-   exactly zero for residuals beyond the rejection point `tukey_c` — gross
+   exactly zero for residuals beyond the rejection point — gross
    outliers are effectively discarded rather than just downweighted.
    Rejection is continuously reconsidered: if the surface later moves back
-   toward a rejected point, that point regains its influence. The default
-   `tukey_c='auto'` (recommended) tracks the residual noise floor at
+   toward a rejected point, that point regains its influence. The rejection
+   point is the same `outlier_threshold` parameter (ADR-016); the default
+   `'auto'` (recommended) tracks the residual noise floor at
    `4.685·σ` with the same recalibration cadence and RMSE-comparable
    scaling; starting from an effectively quadratic state and tightening
    gradually also keeps the (non-convex) loss from rejecting good data
-   early in training. `tukey_c='3sigma'` rejects more aggressively while
-   preserving that annealing.
+   early in training. `outlier_threshold='3sigma'` rejects more aggressively
+   while preserving that annealing.
 
    ![Loss and influence curves for squared error, Huber, and Tukey biweight](assets/loss_functions.png)
 

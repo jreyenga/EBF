@@ -270,8 +270,7 @@ Training (`model.fit(...)`):
 | `var_weight` | 0.2 | Node spread regularization — higher values produce smoother fits |
 | `ellipsoid_weight` | 0.0 | Ellipsoid shape penalty — the explicit smoothness knob; 0 disables it |
 | `loss_type` | `'rmse'` | `'rmse'`, `'huber'` (downweights outliers), or `'tukey'` (rejects outliers) |
-| `huber_delta` | `'auto'` | Huber threshold — `'auto'` (`1.345σ`) tracks the residual noise floor; `'<k>sigma'` sets K yourself; a float fixes it |
-| `tukey_c` | `'auto'` | Tukey rejection point — residuals beyond it exert zero pull; `'auto'` (`4.685σ`) or e.g. `'3sigma'` to reject harder |
+| `outlier_threshold` | `'auto'` | Where "outlier" starts — Huber's threshold and Tukey's rejection point are one knob. `'auto'` tracks the residual noise floor (`1.345σ` for Huber, `4.685σ` for Tukey); `'<k>sigma'` sets K yourself; a float fixes it |
 | `val_fraction` | 0.0 | Held-out fraction for early stopping; 0 disables. Needs ~50+ points |
 | `patience` | 10 | Validation evaluations (1 per 100 steps) without improvement before stopping |
 | `loss_threshold` | None | Stop early once the training loss reaches this value; `None` disables |
@@ -379,8 +378,9 @@ with a visible gash torn across the surface — while both robust losses hold ne
 
 **Huber is the sensible default.** It was at least as good as Tukey in both scenarios above
 and degrades gracefully. Tukey earns its keep when outliers are numerous or extreme enough
-that even Huber's bounded pull still drags the surface. Both thresholds self-calibrate from
-the residual spread when left at `'auto'`.
+that even Huber's bounded pull still drags the surface. Both take their threshold from the
+same `outlier_threshold` parameter, which self-calibrates from the residual spread when
+left at `'auto'`.
 
 ## Basis Functions
 

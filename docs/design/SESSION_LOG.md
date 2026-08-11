@@ -388,3 +388,39 @@ Work in this period was not logged at the time. Summary from git history:
   CLAUDE.md, and the four examples that pass these parameters
 - Examples were **not** re-run and figures were **not** regenerated: the algorithm is
   unchanged for every pre-existing input, and all four example edits are comments
+
+---
+
+## Session 13 — 2026-08-11
+
+**Work done (ADR-016 — `huber_delta` + `tukey_c` collapsed into `outlier_threshold`):**
+- The two parameters were never independent: `_train()` reads exactly one of them based
+  on `loss_type` and discards the other, and both fed the same `_parse_threshold`, the
+  same non-trainable `tf.Variable`, the same MAD recalibration, the same
+  `THRESHOLD_FLOOR`, and the same pseudo-RMSE scaling. The only difference was the K
+  that `'auto'` resolves to — which `loss_type` already determines
+- Replaced by one `outlier_threshold` on `EBF.fit()` and `run()`. New `_default_k(loss_type)`
+  picks `HUBER_K` / `TUKEY_K`; `_parse_threshold` dropped its `name` argument;
+  `DELTA_EVERY` renamed `THRESHOLD_EVERY` (no longer Huber-specific). No training math
+  touched — same defaults, same three accepted forms, same behavior
+- **Breaking, not deprecated** (0.3.0): the old names raise `TypeError`. Chosen over a
+  forwarding shim because the break is then loud at the call site, and the old silent
+  failure (`huber_delta=0.4` under `loss_type='tukey'`: validated, then ignored) is what
+  the change exists to remove
+- Naming: `outlier_threshold` names the concept — the residual size past which a point
+  counts as an outlier — rather than each loss's textbook symbol. `k_factor` /
+  `noise_factor` were rejected as describing only the `'<k>sigma'` form, not the
+  fixed-float form
+- Known cost, documented not enforced: a `'<k>sigma'` spec is not comparable across
+  losses (`'3sigma'` is aggressive for Huber, lenient for Tukey), so switching
+  `loss_type` while holding a non-`'auto'` threshold changes behavior
+- Tests: 195 pass. Renamed the existing threshold tests, folded the three-case invalid
+  checks into loops, and added parametrized `test_old_threshold_names_removed` to both
+  suites asserting `TypeError` on the old names
+- Docs updated: ADR-016 plus "renamed by" notes on ADR-013/014/015, `docs/loss_types.md`
+  (including a K-not-comparable warning and a 0.3.0 rename note), `algorithm_overview.md`,
+  `docs/examples/*.md`, README parameter table (two rows to one), CHANGELOG, CLAUDE.md,
+  and the three examples that pass the parameter
+- Examples were **not** re-run and figures were **not** regenerated — same reasoning as
+  Session 12: the algorithm is unchanged and the example edits are a keyword rename plus
+  comments
